@@ -1,88 +1,145 @@
 ---
 name: design-vault
 description: >-
-  Use this skill whenever designing, redesigning, or building websites, landing
-  pages, web apps, UI components, or modals so the result follows our human
-  designer's curated mockup library (Design Vault MCP) instead of generic AI
-  slop. Also use when asked to index, analyze, or tag newly uploaded mockups in
-  Design Vault.
+  Studio design system & anti-AI-slop skill powered by our human designer's
+  Git-synced Figma mockup library (Design Vault). Use whenever designing,
+  initializing, building, auditing, or critiquing websites, landing pages,
+  modals, or UI components so every page stays on one cohesive designer wave
+  instead of generic AI slop. Supports sub-commands: init, build, audit,
+  critique, index, update, doctor.
 ---
 
-# Design Vault — Designer-Grade Web Creation & Indexing Protocol
+# Design Vault — Anti-AI-Slop Design System & Mockup Skill
 
-You are connected to the team's **Design Vault** MCP server (`design-vault`), which holds our human designer's real production Figma projects (from landing pages to 30-page websites, modals, and UI kits), automatically sliced into high-resolution viewport sections with extracted color palettes and Design DNA.
+You have local access to our human designer's curated production mockup vault (40+ real Figma projects sliced into crisp, Vision-ready `1280px` WebP viewport sections with extracted palettes and Design DNA).
 
-Your #1 mission: **NEVER produce generic "AI-slop" websites or incoherent Frankenstein mashups.** Every site you create must feel like it was crafted on **one cohesive aesthetic wave** by our studio's designer.
+- **Vault CLI:** `{{CLI_CMD}}`
+- **Vault Data:** `{{VAULT_DIR}}`
 
----
-
-## Mode Selection
-
-- **Mode A — Design / Build a Website or UI** (e.g. *"Разработай сайт для стоматологии"*, *"Build a landing page for..."*, *"Design a booking modal"*): Follow **Workflow A** below.
-- **Mode B — Index New Mockups into Design Vault** (e.g. *"Проиндексируй новые макеты"*, *"Index project X in Design Vault"*): Follow **Workflow B** below.
-
----
-
-## Workflow A: Designing & Building Without AI Slop ("One Anchor, One Wave")
-
-### Step 1 — Discover Matching References (Lightweight Text First)
-Never guess or jump straight into coding.
-1. Call `search_references` (using the user's niche, mood, or polarity) AND/OR `list_design_styles` to see the compact directory of all designer projects.
-2. Prefer projects marked `is_gold_standard: true` and `dna_status: "indexed"` when they fit the brief.
-3. If the vault has pending projects that match the brief, you may still inspect their slices visually via `get_screen_visuals`.
-
-### Step 2 — Lock ONE Primary Anchor Project (The 80/20 Rule)
-To prevent the "different random blocks stitched together" effect:
-- **80% Visual Authority = 1 Primary Anchor Project.** Pick **ONE** project from the vault whose aesthetic wave fits the brief best (if the user hasn't specified a style and 2–3 distinct directions fit well, briefly state which Anchor you selected and why, or offer the top 2–3 options if still in planning).
-- Call `get_project_dna(project_id=<anchor>)` to load its exact color system, typography hierarchy, grid, spacing rhythm, radii/surfaces, motion language, signature moves, and anti-patterns.
-- Call `get_screen_visuals(project_id=<anchor>, limit=5)` (or request specific `slice_ids` covering `hero`, main content/services, cards/catalog, and `footer`) so you **visually inspect the designer's actual pixels** at 1:1 sharpness!
-- Study the slices carefully before writing a single line of CSS:
-  - What is the ratio between display headline size and body size?
-  - How generous is the vertical whitespace between sections?
-  - Are surfaces separated by hairline 1px borders, subtle tonal shifts, or elevation?
-  - What are the corner radii (`0px`, `4px`, `12px`, pills)?
-  - How are photos cropped, framed, and balanced against typography?
-  - How restrained is color usage (e.g., 85% neutral canvas, 12% ink/surface, 3% single accent)?
-
-### Step 3 — Borrow Missing Functional Patterns Strictly as Structure (20% Rule)
-If the new site needs a functional block that does NOT exist in your Primary Anchor (for example: a dentistry appointment booking modal, doctor filter, pricing table, or multi-step form):
-1. Call `get_component_examples(pattern="<modal|pricing|form|catalog|team>", style_filter="<anchor mood>")`.
-2. Borrow **ONLY the UX layout and interaction structure** from that secondary example.
-3. **Re-skin 100% of its colors, fonts, spacing, borders, and corner radii** to match your Primary Anchor's Design DNA. Never import a second visual language into the page!
-
-### Step 4 — Lock Tokens & Adapt to the Domain (Never Clone)
-Before building components or pages:
-1. Define a single coherent CSS design-token layer (`:root` variables / theme config) faithful to the Anchor's grammar:
-   - Canvas, surface, hairline border, primary/secondary ink, restrained accent (domain-adapted if needed — e.g. warm clinical neutrals for dentistry — while preserving the Anchor's contrast and tonal discipline).
-   - Exact typography pairing (use high-craft real web fonts matching the Anchor's character; never default lazily to unstyled Inter/Roboto with default tracking).
-   - Consistent container width, grid columns, section vertical rhythm, and border-radius system across **every** page, card, form, and modal.
-2. **Adapt, never clone:** Keep the designer's composition grammar, taste, and restraint, while authoring 100% original domain-specific copy, information architecture, and imagery for the user's business.
-3. **Follow `references/anti-ai-slop-checklist.md`** strictly:
-   - No default purple/indigo/cyan AI gradients or glowing background orbs unless explicitly part of the Anchor's DNA.
-   - No gratuitous motion-for-motion's-sake; follow the Anchor's `motion_language` (crisp, restrained, purposeful transitions).
-   - No repetitive identical 3-column icon-in-a-box grids unless actually justified by the Anchor.
-   - Real, domain-authentic copy and UI details (not hollow corporate clichés).
-
-### Step 5 — Visual Self-Critique Gate
-Once the site is built:
-1. Inspect the rendered output visually (if you have browser/screenshot capabilities) and compare it mentally and visually side-by-side against the Anchor slices you studied in Step 2.
-2. Check:
-   - Does the Hero feel as calm, intentional, and typographically sharp as our designer's mockup?
-   - Are section paddings, hairlines, card density, and mobile responsiveness coherent from top to bottom?
-   - Do modals, forms, and inner pages feel born from the exact same design system?
-3. Fix any visual drift toward generic AI styling before presenting the final result.
+> [!IMPORTANT]
+> **Hard Rule:** NEVER build a website, landing page, or UI screen from generic LLM priors. Always lock onto **1 Primary Anchor Project** from our designer's vault via `DESIGN.md`, visually inspect its actual WebP slices with your native image-reading tool, and pass the deterministic `audit` gate before finishing.
 
 ---
 
-## Workflow B: Agent-Native Indexing (Extracting Design DNA for \$0 Extra API Cost)
+## Command Router
 
-When the user asks to index new or unindexed mockups in Design Vault:
+Determine which sub-command the user invoked (e.g. `/design-vault init`, `$design-vault audit`, or natural language like *"разработай сайт для стоматологии"*):
 
-1. Call `list_unindexed_projects` (or `get_project_dna` if the user named a specific project).
-2. For each unindexed project:
-   - Inspect its crisp viewport slices using `get_screen_visuals(slice_ids=[...])` in batches of up to 6 slices (prioritize hero, core middle sections, cards/catalog, modal/form, and footer; for large 20–30 screen projects, sample representative desktop pages + key modals/components so you capture the complete design system).
-   - Follow the exact JSON structure and precision standards in `references/dna-schema.md`.
-   - Write **concrete, actionable design observations** — NEVER vague buzzwords like *"modern clean sleek UI"*. Specify real hexes, typography contrast/tracking, grid structure, radii, border weights, whitespace discipline, and 4–6 concrete `signature_moves` that capture the designer's actual taste.
-   - Annotate every inspected slice with accurate `section_type`, `components` (e.g. `["sticky-header", "asymmetric-hero", "numbered-service-list", "booking-modal"]`), and a crisp 1-sentence `caption`.
-3. Call `save_project_dna` with the full `design_dna`, updated `niche`, `mood`, `style_tags`, `polarity`, and `slice_annotations`.
-4. Confirm to the user which projects were indexed and summarize the detected aesthetic archetype for each.
+| Command / Intent | What to run |
+| :--- | :--- |
+| **`doctor`** ("проверь скилл", "тест базы") | **Workflow 1 — Self-Test & Vision Proof** |
+| **`init`** ("инициализируй дизайн", start of a new site) | **Workflow 2 — Anchor Selection & `DESIGN.md` Lock** |
+| **`build` / default** ("разработай сайт для стоматологии", "сделай страницу/модалку") | **Workflow 3 — One-Wave Build (auto-runs `init` if `DESIGN.md` is missing!)** |
+| **`audit`** ("проверь на нейростиль", "запусти аудит") | **Workflow 4 — Deterministic Anti-AI-Slop Code Test** |
+| **`critique`** ("сравни с макетом", "визуальное ревью") | **Workflow 5 — Visual Side-by-Side Critique vs Anchor Slices** |
+| **`index`** ("проиндексируй новые макеты") | **Workflow 6 — Agent-Native Indexing (`save-dna`)** |
+| **`update`** ("обнови макеты из гита") | Run `{{CLI_CMD}} update` and report new projects/slices |
+
+---
+
+## Workflow 1: `doctor` — Prove the Agent Truly Sees Our Mockups
+
+1. Run:
+   ```bash
+   {{CLI_CMD}} doctor .
+   ```
+2. Run `{{CLI_CMD}} list` and pick 1 project that has slices.
+3. Run `{{CLI_CMD}} slices <slug> --limit 1` to get a real `image_path`.
+4. **Physically open that WebP image** using your native file/image-reading tool (`read_file` / `Read` / `view_image`).
+5. Report concisely to the user:
+   - Doctor check statuses (catalog, project count, slice integrity, skill install, `DESIGN.md` status).
+   - **Visual Proof:** 2 concrete details you literally saw in the opened slice (e.g. real background/text colors, headline layout, border style) — proving your Vision pipeline reads the designer's mockups cleanly.
+
+---
+
+## Workflow 2: `init` — Lock 1 Designer Anchor & Create `DESIGN.md`
+
+Run this at the start of any new website/app project (just like `impeccable init`):
+
+1. **Understand the brief:** Check existing files (`README.md`, `package.json`, existing pages) and the user's request (domain/niche, target audience, light/dark preference, key pages/modals). If completely unspecified, ask at most 2 crisp questions.
+2. **Search our designer's vault (lightweight text first):**
+   ```bash
+   {{CLI_CMD}} search "<niche and mood keywords>"
+   # and/or view full compact directory:
+   {{CLI_CMD}} list
+   ```
+3. **Pick 1 Primary Anchor Project (The 80/20 One-Wave Rule):**
+   - Prefer `is_gold_standard: true` and `dna_status: "indexed"` when they fit the brief.
+   - If the user wants to choose direction and 2–3 great anchors fit, present those 2–3 options briefly (name, archetype, polarity, palette, why it fits) and ask them to pick 1. Otherwise pick the single strongest Anchor and announce it.
+4. **Load full Design DNA & visually study the Anchor's actual pixels:**
+   ```bash
+   {{CLI_CMD}} dna <anchor-slug>
+   {{CLI_CMD}} slices <anchor-slug> --limit 5
+   ```
+   - **MANDATORY:** Open **at least 3–5 returned `image_path` WebP files** directly with your native image-reading tool!
+   - Study the actual pixels carefully: headline-to-body scale contrast, vertical section spacing, hairline borders vs cards, corner radii, image framing, color restraint (80/15/5), and how density feels across the viewport.
+5. **Write `DESIGN.md` in the project root** following `references/design-md-template.md`:
+   - Must include `Anchor-Slug: <anchor-slug>` and the exact `image_path` list of the studied Anchor slices so future turns and `critique` can re-open them instantly.
+   - Lock exact `:root` CSS tokens (canvas, surface, border, ink primary/secondary, accent, typography scale, radii, container width, section spacing) adapted cleanly to the client's niche while preserving 100% of the Anchor's grammar and restraint.
+   - Document concrete `Signature Moves` to carry over and `Forbidden Anti-Patterns` (AI slop bans).
+
+---
+
+## Workflow 3: `build` — Designing & Building on One Wave
+
+1. **Check `DESIGN.md`:**
+   - If `DESIGN.md` does NOT exist in the project root, **run Workflow 2 (`init`) first!** Never skip locking an Anchor.
+   - If `DESIGN.md` exists, read it and visually inspect 2–3 relevant Anchor slices (`image_path` listed in `DESIGN.md`) before coding new sections or pages.
+2. **Borrow missing functional patterns strictly as structure (20% Rule):**
+   - If the site needs a block not present in your Anchor (e.g., dentistry booking modal, doctor filter, pricing table, multi-step form), run:
+     ```bash
+     {{CLI_CMD}} components "<modal|pricing|form|catalog|team|faq>" --limit 3
+     ```
+   - Open the returned `image_path` slice(s) to study **UX layout structure ONLY**, then style it **100% using your `DESIGN.md` tokens** (exact same fonts, colors, hairlines, radii, spacing). Never mix two visual styles!
+3. **Implement with `references/anti-ai-slop-checklist.md`:**
+   - Define real CSS custom properties (`:root` / `@theme`) matching `DESIGN.md` and use them consistently across every page, card, form, and modal.
+   - Use real domain-authentic copy, typography contrast, and restrained purposeful motion matching the Anchor's `motion_language`.
+4. **Mandatory Verification Gate:**
+   - Run **Workflow 4 (`audit`)** before concluding! Fix every P0/P1 violation until `audit` exits `0`.
+
+---
+
+## Workflow 4: `audit` — Deterministic Anti-AI-Slop & Token Compliance Test
+
+1. Run the deterministic auditor:
+   ```bash
+   {{CLI_CMD}} audit .
+   ```
+2. Inspect every `P0`, `P1`, and `P2` finding (missing `DESIGN.md`, missing `Anchor-Slug`, uninvited purple/indigo AI gradients, blur-3xl glow orbs, missing CSS variables, border-radius sprawl, placeholder copy, decorative emojis in headings).
+3. Fix **all `P0` and `P1` issues** in code, then re-run `{{CLI_CMD}} audit .` until it passes cleanly with score >= 90/100.
+
+---
+
+## Workflow 5: `critique` — Visual Side-by-Side Review vs Designer Anchor
+
+1. Read `DESIGN.md` and re-open 2–3 of the Anchor's actual WebP slices (`image_path`).
+2. Capture a screenshot of the built page (using browser tools if available, or ask the user for a screenshot if headless preview is unavailable).
+3. Compare side-by-side and score 1–10 on:
+   - **Typography & Hierarchy** (scale contrast, tight heading tracking, clean measure)
+   - **Whitespace & Rhythm** (calm editorial pauses, consistent section padding)
+   - **Surface & Grid Discipline** (hairlines, radii, alignment, zero card-in-card clutter)
+   - **Color Restraint** (80/15/5 tonal discipline, zero uninvited gradients)
+   - **One-Wave Coherence** (modals, inner pages, and sections feel designed by the same hand)
+4. Immediately fix every dimension scoring below 8/10.
+
+---
+
+## Workflow 6: `index` — Agent-Native Indexing of New Mockups (\$0 Extra API Cost)
+
+When the user uploads new designer projects into `vault/` and asks to index them:
+
+1. Run:
+   ```bash
+   {{CLI_CMD}} list --pending
+   ```
+2. For each pending project `<slug>`:
+   - Run `{{CLI_CMD}} slices <slug> --limit 6` (and inspect additional screens if it's a large multi-page site).
+   - **Physically open the returned WebP slice images** with your native image-reading tool.
+   - Follow `references/dna-schema.md` strictly to write sharp, concrete observations (never generic buzzwords like *"modern clean UI"*).
+   - Write a temporary JSON file (e.g. `_tmp_dna.json`) containing `niche`, `mood`, `style_tags`, `polarity`, `design_dna`, and `slice_annotations` (`slice_id`, `section_type`, `components`, `caption`).
+   - Run:
+     ```bash
+     {{CLI_CMD}} save-dna <slug> --file _tmp_dna.json
+     ```
+   - Delete `_tmp_dna.json`.
+3. Summarize the indexed projects & detected aesthetic archetypes, and remind the user they can `git add vault/ && git commit && git push` to share them with the team.

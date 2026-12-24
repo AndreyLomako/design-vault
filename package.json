@@ -1,16 +1,24 @@
 {
   "name": "design-vault",
   "version": "1.0.0",
-  "private": true,
-  "description": "Designer mockup knowledge base, Web Studio, Remote MCP server, and universal AI skill (Antigravity / Claude Code / Codex)",
+  "type": "module",
+  "description": "Git-first designer mockup knowledge base, local Web Studio, deterministic anti-AI-slop auditor, and universal AI skill (Antigravity / Claude Code / Codex)",
+  "bin": {
+    "design-vault": "./bin/design-vault.mjs"
+  },
+  "files": [
+    "bin/",
+    "skill/",
+    "vault/",
+    "README.md"
+  ],
   "scripts": {
-    "install:all": "npm --prefix server install && npm --prefix studio install",
+    "setup:studio": "npm --prefix server install && npm --prefix studio install && npm --prefix server run build && npm --prefix studio run build",
+    "studio": "node bin/design-vault.mjs studio",
     "dev:server": "npm --prefix server run dev",
     "dev:studio": "npm --prefix studio run dev",
     "build": "npm --prefix server run build && npm --prefix studio run build",
-    "docker:up": "docker compose up -d --build",
-    "docker:down": "docker compose down",
-    "docker:logs": "docker compose logs -f app",
-    "test:smoke": "node scripts/smoke-test.mjs"
+    "doctor": "node bin/design-vault.mjs doctor",
+    "test:e2e": "node scripts/test-e2e.mjs"
   }
 }

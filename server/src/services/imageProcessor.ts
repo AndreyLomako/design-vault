@@ -118,11 +118,10 @@ export async function extractPaletteAndPolarity(
 
   merged.sort((a, b) => b.count - a.count);
 
-  // Also grab most saturated accent candidate even if small area (>0.3%)
   const topCandidates = merged.slice(0, 6);
   const accentCandidate = merged
     .slice(1)
-    .filter((c) => c.count / totalPixels >= 0.003 && saturation(...c.rgb) > 0.32)
+    .filter((c) => c.count / totalPixels >= 0.002 && saturation(...c.rgb) > 0.32)
     .sort((a, b) => saturation(...b.rgb) - saturation(...a.rgb))[0];
 
   if (accentCandidate && !topCandidates.includes(accentCandidate)) {
@@ -156,10 +155,6 @@ export async function extractPaletteAndPolarity(
   return { palette, polarity };
 }
 
-/**
- * Computes horizontal row visual energy to find clean whitespace/solid seams
- * between page sections so tall mockups are sliced cleanly without chopping text.
- */
 async function computeRowEnergy(normalizedBuf: Buffer, width: number, height: number): Promise<Float32Array> {
   const sampleWidth = Math.min(180, width);
   const sampleHeight = Math.min(4000, height);
@@ -207,11 +202,10 @@ function findBestCutY(
   minY: number,
   maxY: number
 ): { y: number; isCleanSeam: boolean } {
-  const start = Math.max(minY, idealY - 260);
-  const end = Math.min(maxY, idealY + 260);
+  const start = Math.max(minY, idealY - 240);
+  const end = Math.min(maxY, idealY + 240);
   if (start >= end) return { y: idealY, isCleanSeam: false };
 
-  // Prefer a calm 12px horizontal band (padding between sections)
   const band = 12;
   let bestY = idealY;
   let bestScore = Number.POSITIVE_INFINITY;
@@ -228,8 +222,7 @@ function findBestCutY(
       }
     }
     const avgEnergy = bandSum / Math.max(1, count);
-    // Slight distance penalty so equally calm seams pick closer to idealY
-    const distPenalty = (Math.abs(y - idealY) / 260) * 2.5;
+    const distPenalty = (Math.abs(y - idealY) / 240) * 2.5;
     const score = avgEnergy + distPenalty;
 
     if (score < bestScore) {
@@ -250,15 +243,21 @@ function inferViewport(width: number, height: number, pageType: string): 'deskto
   return 'desktop';
 }
 
+/**
+ * Git-friendly processor:
+ * - Normalizes desktop screens to 1280px wide crisp WebP (q=78) -> ~50-90KB per slice,
+ *   keeping a 40-project repo compact (~100-350MB) while razor-sharp for Vision LLMs!
+ * - Stores ONLY thumbnail + slices (no redundant full-tall duplicate file!).
+ */
 export async function processUploadedScreen(params: {
-  projectId: string;
+  projectSlug: string;
   screenId: string;
   buffer: Buffer;
   pageType: string;
 }): Promise<ProcessedScreenResult> {
-  const { projectId, screenId, buffer, pageType } = params;
+  const { projectSlug, screenId, buffer, pageType } = params;
 
-  const projectDir = path.join(config.vaultDir, 'projects', projectId);
+  const projectDir = path.join(config.vaultDir, 'projects', projectSlug);
   const screensDir = path.join(projectDir, 'screens');
   const slicesDir = path.join(projectDir, 'slices', screenId);
 
@@ -266,52 +265,45 @@ export async function processUploadedScreen(params: {
   await fs.mkdir(slicesDir, { recursive: true });
 
   const meta = await sharp(buffer, { limitInputPixels: false }).metadata();
-  const origW = meta.width ?? 1440;
+  const origW = meta.width ?? 1280;
   const origH = meta.height ?? 900;
 
-  // Normalize max width to 1440px (crisp 1:1 desktop scale, prevents huge 4K retina bloat)
-  const maxWidth = 1440;
-  const shouldResize = origW > maxWidth;
+  const maxWidth = 1280;
   const normalizedPipeline = sharp(buffer, { limitInputPixels: false }).rotate();
-  if (shouldResize) {
+  if (origW > maxWidth) {
     normalizedPipeline.resize({ width: maxWidth, withoutEnlargement: true });
   }
 
-  const normalizedWebpBuffer = await normalizedPipeline.webp({ quality: 88 }).toBuffer();
+  const normalizedWebpBuffer = await normalizedPipeline.webp({ quality: 78 }).toBuffer();
   const normMeta = await sharp(normalizedWebpBuffer, { limitInputPixels: false }).metadata();
   const width = normMeta.width ?? origW;
   const height = normMeta.height ?? origH;
 
-  const fullRelPath = path.posix.join('projects', projectId, 'screens', `${screenId}.webp`);
-  const thumbRelPath = path.posix.join('projects', projectId, 'screens', `${screenId}_thumb.webp`);
+  const thumbRelPath = path.posix.join('projects', projectSlug, 'screens', `${screenId}_thumb.webp`);
 
-  await fs.writeFile(path.join(config.vaultDir, fullRelPath), normalizedWebpBuffer);
-
-  // Thumbnail (top crop for tall pages so gallery cards look crisp, full fit for compact screens)
   const thumbSharp = sharp(normalizedWebpBuffer, { limitInputPixels: false });
   if (height > width * 1.45) {
     const cropH = Math.min(height, Math.round(width * 1.15));
     await thumbSharp
       .extract({ left: 0, top: 0, width, height: cropH })
-      .resize({ width: 640, withoutEnlargement: true })
-      .webp({ quality: 80 })
+      .resize({ width: 560, withoutEnlargement: true })
+      .webp({ quality: 74 })
       .toFile(path.join(config.vaultDir, thumbRelPath));
   } else {
     await thumbSharp
-      .resize({ width: 640, withoutEnlargement: true })
-      .webp({ quality: 80 })
+      .resize({ width: 560, withoutEnlargement: true })
+      .webp({ quality: 74 })
       .toFile(path.join(config.vaultDir, thumbRelPath));
   }
 
   const { palette, polarity } = await extractPaletteAndPolarity(normalizedWebpBuffer);
   const viewport = inferViewport(width, height, pageType);
 
-  // Smart Viewport Slicing
   const slices: GeneratedSlice[] = [];
-  const maxSingleHeight = viewport === 'mobile' ? 1200 : 1650;
+  const maxSingleHeight = viewport === 'mobile' ? 1150 : 1500;
 
   if (height <= maxSingleHeight) {
-    const sliceRelPath = path.posix.join('projects', projectId, 'slices', screenId, `slice_00.webp`);
+    const sliceRelPath = path.posix.join('projects', projectSlug, 'slices', screenId, `slice_00.webp`);
     await fs.writeFile(path.join(config.vaultDir, sliceRelPath), normalizedWebpBuffer);
     slices.push({
       sliceIndex: 0,
@@ -338,11 +330,10 @@ export async function processUploadedScreen(params: {
       }
 
       const idealCut = cursor + targetSliceH;
-      const cut = findBestCutY(rowEnergy, idealCut, cursor + minSliceH, height - 220);
+      const cut = findBestCutY(rowEnergy, idealCut, cursor + minSliceH, height - 200);
       ranges.push({ yStart: cursor, yEnd: cut.y });
 
-      // Small overlap only if cut wasn't a clean background seam
-      cursor = cut.isCleanSeam ? cut.y : Math.max(cursor + minSliceH, cut.y - 64);
+      cursor = cut.isCleanSeam ? cut.y : Math.max(cursor + minSliceH, cut.y - 56);
 
       if (ranges.length >= 24) {
         ranges.push({ yStart: cursor, yEnd: height });
@@ -354,11 +345,11 @@ export async function processUploadedScreen(params: {
       const { yStart, yEnd } = ranges[i];
       const sliceH = Math.max(1, yEnd - yStart);
       const sliceName = `slice_${String(i).padStart(2, '0')}.webp`;
-      const sliceRelPath = path.posix.join('projects', projectId, 'slices', screenId, sliceName);
+      const sliceRelPath = path.posix.join('projects', projectSlug, 'slices', screenId, sliceName);
 
       await sharp(normalizedWebpBuffer, { limitInputPixels: false })
         .extract({ left: 0, top: yStart, width, height: sliceH })
-        .webp({ quality: 86 })
+        .webp({ quality: 78 })
         .toFile(path.join(config.vaultDir, sliceRelPath));
 
       let tentativeType = 'section';
@@ -385,7 +376,7 @@ export async function processUploadedScreen(params: {
   }
 
   return {
-    filePath: fullRelPath,
+    filePath: slices[0]?.relativePath ?? thumbRelPath,
     thumbPath: thumbRelPath,
     width,
     height,

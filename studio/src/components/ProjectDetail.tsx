@@ -178,7 +178,7 @@ export function ProjectDetail({ projectId, onBack, onChanged }: ProjectDetailPro
 
   function copyIndexPrompt() {
     if (!project) return;
-    const text = `Проиндексируй проект "${project.name}" (slug: ${project.slug}) в Design Vault через MCP: посмотри его срезы через get_screen_visuals, извлеки полный Design DNA (палитра, типографика, сетка, ритм, фирменные приёмы дизайнера, теги секций) и сохрани через save_project_dna.`;
+    const text = `Используй скилл design-vault (команда index): проиндексируй проект "${project.name}" (slug: ${project.slug}) — посмотри его нарезанные WebP-срезы, извлеки полный Design DNA и сохрани через design-vault save-dna ${project.slug}.`;
     navigator.clipboard.writeText(text);
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 2200);

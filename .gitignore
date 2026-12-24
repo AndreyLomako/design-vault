@@ -3,8 +3,8 @@ dist/
 build/
 .env
 .env.local
-data/vault/
 *.log
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+inbox/

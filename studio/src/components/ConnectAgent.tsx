@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Check, Download, Terminal, Plug } from 'lucide-react';
+import { Copy, Check, GitBranch, Terminal, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import type { ConnectConfig } from '../types';
 
@@ -21,53 +21,56 @@ export function ConnectAgent() {
   }
 
   if (!cfg) {
-    return <div className="p-10 text-sm text-[#6B6963]">Загрузка конфигурации подключения...</div>;
+    return <div className="p-10 text-sm text-[#6B6963]">Загрузка инструкций подключения...</div>;
   }
+
+  const current = cfg.clients[agent];
 
   return (
     <div className="p-8 max-w-4xl mx-auto">
       <div className="pb-6 border-b border-[#E3E0D8]">
         <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase text-[#C84B31] mb-1">
-          <Plug className="w-3.5 h-3.5" />
-          Remote HTTP MCP + Universal Skill
+          <GitBranch className="w-3.5 h-3.5" />
+          Git-First Universal Skill (в стиле impeccable)
         </div>
-        <h2 className="text-2xl font-semibold tracking-tight">Подключить агента к Design Vault</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Подключение скилла для команды</h2>
         <p className="text-sm text-[#6B6963] mt-1">
-          Единая живая база для всей команды. Добавили новый макет здесь — Antigravity, Claude Code и
-          Codex сразу видят его в любом рабочем проекте.
+          Без серверов, без Docker и без ручной настройки MCP. Вся база (JSON + сжатые WebP-срезы)
+          живёт в вашем приватном Git-репозитории и ставится сотрудникам одной командой.
         </p>
       </div>
 
-      {/* Live Endpoint + Token */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-        <div className="bg-white border border-[#E3E0D8] p-4">
-          <div className="text-[11px] font-mono uppercase text-[#6B6963]">MCP Endpoint</div>
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <code className="text-xs truncate">{cfg.mcpUrl}</code>
-            <button
-              onClick={() => copy('url', cfg.mcpUrl)}
-              className="p-1.5 border border-[#E3E0D8] hover:border-[#141413] cursor-pointer"
-            >
-              {copiedKey === 'url' ? <Check className="w-3.5 h-3.5 text-[#1F7A52]" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
+      {/* Vault Git Publish Status */}
+      <div className="mt-6 bg-white border border-[#E3E0D8] p-5">
+        <div className="flex items-center justify-between gap-4 flex-wrap mb-3">
+          <div>
+            <div className="text-xs font-semibold">Публикация новых макетов команде (Git)</div>
+            <div className="text-xs text-[#6B6963] mt-0.5">
+              {cfg.dirtyVaultFiles > 0
+                ? `В папке vault/ есть ${cfg.dirtyVaultFiles} новых/изменённых файлов — пора запушить.`
+                : 'Папка vault/ синхронизирована с Git.'}
+            </div>
           </div>
+          <span
+            className={`font-mono text-[11px] px-2.5 py-1 border ${
+              cfg.dirtyVaultFiles > 0
+                ? 'bg-[#FDF6F4] border-[#C84B31]/40 text-[#C84B31]'
+                : 'bg-[#F3FAF6] border-[#1F7A52]/30 text-[#1F7A52]'
+            }`}
+          >
+            {cfg.dirtyVaultFiles > 0 ? `${cfg.dirtyVaultFiles} pending push` : 'git clean'}
+          </span>
         </div>
-
-        <div className="bg-white border border-[#E3E0D8] p-4">
-          <div className="text-[11px] font-mono uppercase text-[#6B6963]">Bearer Token</div>
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <code className="text-xs truncate">{cfg.token}</code>
-            <button
-              onClick={() => copy('token', cfg.token)}
-              className="p-1.5 border border-[#E3E0D8] hover:border-[#141413] cursor-pointer"
-            >
-              {copiedKey === 'token' ? <Check className="w-3.5 h-3.5 text-[#1F7A52]" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
+        <CodeBox
+          id="git-push"
+          label="В папке репозитория Design Vault"
+          code={cfg.publishCommands}
+          copiedKey={copiedKey}
+          onCopy={copy}
+        />
       </div>
 
-      {/* Agent Switcher */}
+      {/* Agent Tabs */}
       <div className="flex items-center gap-2 mt-8">
         {(['antigravity', 'claude', 'codex'] as AgentKind[]).map((kind) => (
           <button
@@ -84,153 +87,117 @@ export function ConnectAgent() {
         ))}
       </div>
 
-      {/* Instructions Card */}
+      {/* Install + Commands */}
       <div className="mt-4 bg-white border border-[#E3E0D8] p-6 space-y-6">
-        {agent === 'antigravity' && (
-          <>
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide">
-                  Шаг 1. Подключить MCP ({cfg.clients.antigravity.mcpConfigPath})
-                </h3>
-                <button
-                  onClick={() => copy('agy-mcp', cfg.clients.antigravity.mcpConfigJson)}
-                  className="inline-flex items-center gap-1 text-xs text-[#6B6963] hover:text-[#141413] cursor-pointer"
-                >
-                  {copiedKey === 'agy-mcp' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  Копировать
-                </button>
-              </div>
-              <pre className="p-4 bg-[#141413] text-[#F6F5F1] text-xs font-mono overflow-x-auto">
-                {cfg.clients.antigravity.mcpConfigJson}
-              </pre>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
-                Шаг 2. Установить скилл в любой рабочий проект ({cfg.clients.antigravity.skillPath})
-              </h3>
-              <p className="text-xs text-[#6B6963] mb-2">
-                Откройте терминал в папке вашего нового сайта и выполните скрипт установки (или
-                скопируйте папку <code>skill/design-vault</code> в <code>.agents/skills/</code>):
-              </p>
-              <CodeBox
-                id="agy-ps1"
-                copiedKey={copiedKey}
-                onCopy={copy}
-                label="Windows PowerShell"
-                code={`powershell -ExecutionPolicy Bypass -File "<путь-к-design>/skill/install.ps1" -Target antigravity -Url "${cfg.baseUrl}" -Token "${cfg.token}"`}
-              />
-            </div>
-          </>
-        )}
-
-        {agent === 'claude' && (
-          <>
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
-                Шаг 1. Подключить Remote MCP в Claude Code
-              </h3>
-              <CodeBox
-                id="claude-mcp"
-                copiedKey={copiedKey}
-                onCopy={copy}
-                label="Terminal"
-                code={cfg.clients.claude.mcpCommand}
-              />
-            </div>
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
-                Шаг 2. Установить универсальный скилл ({cfg.clients.claude.skillPath})
-              </h3>
-              <CodeBox
-                id="claude-skill"
-                copiedKey={copiedKey}
-                onCopy={copy}
-                label="macOS / Linux / Git Bash"
-                code={cfg.clients.claude.installSh}
-              />
-            </div>
-          </>
-        )}
-
-        {agent === 'codex' && (
-          <>
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
-                Шаг 1. Добавить MCP в ~/.codex/config.toml
-              </h3>
-              <CodeBox
-                id="codex-toml"
-                copiedKey={copiedKey}
-                onCopy={copy}
-                label="~/.codex/config.toml"
-                code={cfg.clients.codex.configToml}
-              />
-            </div>
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
-                Шаг 2. Установить универсальный скилл ({cfg.clients.codex.skillPath})
-              </h3>
-              <CodeBox
-                id="codex-skill"
-                copiedKey={copiedKey}
-                onCopy={copy}
-                label="macOS / Linux / Git Bash"
-                code={cfg.clients.codex.installSh}
-              />
-            </div>
-          </>
-        )}
-
-        {/* Direct downloads & Example prompts */}
-        <div className="pt-4 border-t border-[#E3E0D8] flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[#6B6963]">
-            Или скачайте файлы скилла напрямую:
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide mb-2">
+            Шаг 1. Установка скилла в любой проект ({current.skillPath})
+          </h3>
+          <p className="text-xs text-[#6B6963] mb-3">
+            Выполните в корне рабочего проекта. Картинки базы не копируются в проект — они
+            синхронизируются один раз глобально в <code>~/.design-vault</code>.
+          </p>
+          <div className="space-y-3">
+            <CodeBox
+              id={`install-local-${agent}`}
+              label={`Локально с этого ПК (${current.title})`}
+              code={current.installCmd}
+              copiedKey={copiedKey}
+              onCopy={copy}
+            />
+            <CodeBox
+              id={`install-git-${agent}`}
+              label="Для коллег из приватного Git-репозитория"
+              code={cfg.installFromGit}
+              copiedKey={copiedKey}
+              onCopy={copy}
+            />
           </div>
-          <div className="flex items-center gap-2">
-            <a
-              href="/api/connect/skill/SKILL.md"
-              download="SKILL.md"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#E3E0D8] hover:border-[#141413]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              SKILL.md
-            </a>
-            <a
-              href="/api/connect/install.ps1"
-              download="install.ps1"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#E3E0D8] hover:border-[#141413]"
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              install.ps1
-            </a>
-            <a
-              href="/api/connect/install.sh"
-              download="install.sh"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#E3E0D8] hover:border-[#141413]"
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              install.sh
-            </a>
+        </div>
+
+        <div className="pt-4 border-t border-[#E3E0D8]">
+          <div className="flex items-center gap-2 mb-3">
+            <Terminal className="w-4 h-4 text-[#C84B31]" />
+            <h3 className="text-xs font-semibold uppercase tracking-wide">
+              Шаг 2. Команды внутри чата {current.title}
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <CommandCard
+              cmd={current.doctorCmd}
+              badge="Тест"
+              desc="Проверяет, что агент видит базу и реально открывает WebP-срезы макетов."
+              onCopy={() => copy('cmd-doctor', current.doctorCmd)}
+              copied={copiedKey === 'cmd-doctor'}
+            />
+            <CommandCard
+              cmd={current.initCmd}
+              badge="Старт проекта"
+              desc="Подбирает 1 Якорь дизайнера, изучает его срезы и создаёт залоченный DESIGN.md."
+              onCopy={() => copy('cmd-init', current.initCmd)}
+              copied={copiedKey === 'cmd-init'}
+            />
+            <CommandCard
+              cmd={current.auditCmd}
+              badge="Автотест"
+              desc="Прогоняет детерминированный детектор нейростиля и сверку токенов с DESIGN.md."
+              onCopy={() => copy('cmd-audit', current.auditCmd)}
+              copied={copiedKey === 'cmd-audit'}
+            />
+            <CommandCard
+              cmd={current.critiqueCmd}
+              badge="Ревью"
+              desc="Сравнивает скриншот готового сайта рядом со срезами эталонного макета."
+              onCopy={() => copy('cmd-critique', current.critiqueCmd)}
+              copied={copiedKey === 'cmd-critique'}
+            />
+          </div>
+        </div>
+
+        <div className="p-4 bg-[#FAF9F6] border border-[#E3E0D8] flex items-start gap-3">
+          <ShieldCheck className="w-4 h-4 text-[#1F7A52] shrink-0 mt-0.5" />
+          <div className="text-xs text-[#2C2C2A] leading-relaxed">
+            <strong>Обновление базы у команды:</strong> когда вы пушите новые макеты в Git, коллеги
+            просто пишут в чате <code>{current.updateCmd}</code> (или запускают{' '}
+            <code>design-vault update</code>) — свежие макеты подтягиваются за 2 секунды.
           </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Usage quick cheatsheet */}
-      <div className="mt-6 bg-[#FAF9F6] border border-[#E3E0D8] p-5">
-        <div className="text-xs font-semibold mb-2">Как работать после подключения</div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-[#2C2C2A]">
-          <div className="bg-white border border-[#E3E0D8] p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#C84B31] mb-1">1. Индексация новых макетов</div>
-            <p>«Проиндексируй все новые макеты в Design Vault» — агент сам посмотрит срезы и заполнит Design DNA.</p>
-          </div>
-          <div className="bg-white border border-[#E3E0D8] p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#1F7A52] mb-1">2. Создание сайта без нейростиля</div>
-            <p>«Используй design-vault и разработай сайт для стоматологии» — агент выберет Якорь и соберёт сайт на одной волне.</p>
-          </div>
+function CommandCard({
+  cmd,
+  badge,
+  desc,
+  onCopy,
+  copied,
+}: {
+  cmd: string;
+  badge: string;
+  desc: string;
+  onCopy: () => void;
+  copied: boolean;
+}) {
+  return (
+    <div className="border border-[#E3E0D8] p-3.5 bg-[#FAF9F6] flex flex-col justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <code className="text-xs font-semibold text-[#141413]">{cmd}</code>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-mono px-1.5 py-0.5 bg-white border border-[#E3E0D8] text-[#6B6963]">
+            {badge}
+          </span>
+          <button
+            onClick={onCopy}
+            className="p-1 border border-[#E3E0D8] bg-white hover:border-[#141413] cursor-pointer"
+          >
+            {copied ? <Check className="w-3 h-3 text-[#1F7A52]" /> : <Copy className="w-3 h-3" />}
+          </button>
         </div>
       </div>
+      <p className="text-[11px] text-[#6B6963] leading-relaxed">{desc}</p>
     </div>
   );
 }

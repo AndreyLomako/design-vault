@@ -94,30 +94,27 @@ export interface VaultStats {
 }
 
 export interface ConnectConfig {
-  baseUrl: string;
-  mcpUrl: string;
-  token: string;
+  mode: 'git-first';
+  repoRoot: string;
+  remoteUrl: string;
+  dirtyVaultFiles: number;
+  installFromGit: string;
+  installLocal: string;
+  publishCommands: string;
   clients: {
-    antigravity: {
-      title: string;
-      mcpConfigPath: string;
-      mcpConfigJson: string;
-      skillPath: string;
-      installPs1: string;
-      installSh: string;
-    };
-    claude: {
-      title: string;
-      mcpCommand: string;
-      skillPath: string;
-      installSh: string;
-    };
-    codex: {
-      title: string;
-      mcpCommand: string;
-      configToml: string;
-      skillPath: string;
-      installSh: string;
-    };
+    antigravity: AgentClientInfo;
+    claude: AgentClientInfo;
+    codex: AgentClientInfo;
   };
+}
+
+export interface AgentClientInfo {
+  title: string;
+  installCmd: string;
+  skillPath: string;
+  initCmd: string;
+  auditCmd: string;
+  critiqueCmd: string;
+  updateCmd: string;
+  doctorCmd: string;
 }

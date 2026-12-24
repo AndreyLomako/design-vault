@@ -1,94 +1,77 @@
-import fs from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 
-export async function registerConnectRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/connect/config', async (req) => {
-    const hostHeader = req.headers.host;
-    const proto = (req.headers['x-forwarded-proto'] as string) || 'http';
-    const baseUrl =
-      config.publicUrl && !config.publicUrl.includes('localhost')
-        ? config.publicUrl
-        : hostHeader
-          ? `${proto}://${hostHeader}`
-          : config.publicUrl;
+function getGitInfo() {
+  let remoteUrl = '';
+  let dirtyFiles = 0;
+  try {
+    remoteUrl = execFileSync('git', ['-C', config.repoRoot, 'remote', 'get-url', 'origin'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf-8',
+    }).trim();
+  } catch {
+    remoteUrl = '';
+  }
+  try {
+    const st = execFileSync('git', ['-C', config.repoRoot, 'status', '--porcelain', 'vault/'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf-8',
+    }).trim();
+    dirtyFiles = st ? st.split('\n').length : 0;
+  } catch {
+    dirtyFiles = 0;
+  }
+  return { remoteUrl, dirtyFiles };
+}
 
-    const mcpUrl = `${baseUrl}/mcp`;
-    const token = config.apiToken;
+export async function registerConnectRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/connect/config', async () => {
+    const { remoteUrl, dirtyFiles } = getGitInfo();
+    const repoSpec = remoteUrl || 'https://github.com/<your-org>/<your-design-vault-repo>.git';
+    const localCli = path.join(config.repoRoot, 'bin', 'design-vault.mjs').split(path.sep).join('/');
 
     return {
-      baseUrl,
-      mcpUrl,
-      token,
+      mode: 'git-first',
+      repoRoot: config.repoRoot,
+      remoteUrl,
+      dirtyVaultFiles: dirtyFiles,
+      installFromGit: `npx --yes github:<your-org>/<your-repo> install --source "${repoSpec}"`,
+      installLocal: `node "${localCli}" install --providers all`,
+      publishCommands: `git add vault/\ngit commit -m "vault: add new designer mockups"\ngit push`,
       clients: {
         antigravity: {
           title: 'Antigravity',
-          mcpConfigPath: '.agents/plugins/design-vault/mcp_config.json (или ~/.gemini/config/mcp_config.json)',
-          mcpConfigJson: JSON.stringify(
-            {
-              mcpServers: {
-                'design-vault': {
-                  url: `${mcpUrl}?token=${token}`,
-                  headers: {
-                    Authorization: `Bearer ${token}`,
-                  },
-                },
-              },
-            },
-            null,
-            2
-          ),
-          skillPath: '.agents/plugins/design-vault/ (plugin.json + mcp_config.json + skills/design-vault/SKILL.md)',
-          installPs1: `iwr -useb "${baseUrl}/api/connect/install.ps1" | iex`,
-          installSh: `curl -fsSL "${baseUrl}/api/connect/install.sh" | bash -s -- --url "${baseUrl}" --token "${token}" --target antigravity`,
+          installCmd: `node "${localCli}" install --providers antigravity`,
+          skillPath: '.agents/skills/design-vault/SKILL.md',
+          initCmd: '/design-vault init',
+          auditCmd: '/design-vault audit',
+          critiqueCmd: '/design-vault critique',
+          updateCmd: '/design-vault update',
+          doctorCmd: '/design-vault doctor',
         },
         claude: {
           title: 'Claude Code',
-          mcpCommand: `claude mcp add --transport http design-vault "${mcpUrl}" --header "Authorization: Bearer ${token}"`,
+          installCmd: `node "${localCli}" install --providers claude`,
           skillPath: '.claude/skills/design-vault/SKILL.md',
-          installSh: `curl -fsSL "${baseUrl}/api/connect/install.sh" | bash -s -- --url "${baseUrl}" --token "${token}" --target claude`,
+          initCmd: '/design-vault init',
+          auditCmd: '/design-vault audit',
+          critiqueCmd: '/design-vault critique',
+          updateCmd: '/design-vault update',
+          doctorCmd: '/design-vault doctor',
         },
         codex: {
           title: 'OpenAI Codex',
-          mcpCommand: `codex mcp add design-vault --url "${mcpUrl}"`,
-          configToml: `[mcp_servers.design-vault]\nurl = "${mcpUrl}"\nhttp_headers = { Authorization = "Bearer ${token}" }`,
+          installCmd: `node "${localCli}" install --providers codex`,
           skillPath: '.agents/skills/design-vault/SKILL.md',
-          installSh: `curl -fsSL "${baseUrl}/api/connect/install.sh" | bash -s -- --url "${baseUrl}" --token "${token}" --target codex`,
+          initCmd: '$design-vault init',
+          auditCmd: '$design-vault audit',
+          critiqueCmd: '$design-vault critique',
+          updateCmd: '$design-vault update',
+          doctorCmd: '$design-vault doctor',
         },
       },
     };
-  });
-
-  app.get('/api/connect/skill/SKILL.md', async (_req, reply) => {
-    const filePath = path.join(config.skillDir, 'design-vault', 'SKILL.md');
-    const content = await fs.readFile(filePath, 'utf-8');
-    return reply.type('text/markdown; charset=utf-8').send(content);
-  });
-
-  app.get<{ Params: { filename: string } }>(
-    '/api/connect/skill/references/:filename',
-    async (req, reply) => {
-      const safeName = path.basename(req.params.filename);
-      const filePath = path.join(config.skillDir, 'design-vault', 'references', safeName);
-      try {
-        const content = await fs.readFile(filePath, 'utf-8');
-        return reply.type('text/markdown; charset=utf-8').send(content);
-      } catch {
-        return reply.code(404).send({ error: 'Reference file not found' });
-      }
-    }
-  );
-
-  app.get('/api/connect/install.ps1', async (_req, reply) => {
-    const filePath = path.join(config.skillDir, 'install.ps1');
-    const content = await fs.readFile(filePath, 'utf-8');
-    return reply.type('text/plain; charset=utf-8').send(content);
-  });
-
-  app.get('/api/connect/install.sh', async (_req, reply) => {
-    const filePath = path.join(config.skillDir, 'install.sh');
-    const content = await fs.readFile(filePath, 'utf-8');
-    return reply.type('text/plain; charset=utf-8').send(content);
   });
 }
