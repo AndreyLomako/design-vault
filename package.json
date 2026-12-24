@@ -2,23 +2,19 @@
   "name": "design-vault",
   "version": "1.0.0",
   "type": "module",
-  "description": "Git-first designer mockup knowledge base, local Web Studio, deterministic anti-AI-slop auditor, and universal AI skill (Antigravity / Claude Code / Codex)",
+  "description": "Zero-dependency Git-based designer mockup library & universal AI skill (Antigravity, Claude Code, Codex)",
   "bin": {
-    "design-vault": "./bin/design-vault.mjs"
+    "design-vault": "./bin/cli.mjs"
   },
   "files": [
     "bin/",
     "skill/",
-    "vault/",
+    "references/",
     "README.md"
   ],
   "scripts": {
-    "setup:studio": "npm --prefix server install && npm --prefix studio install && npm --prefix server run build && npm --prefix studio run build",
-    "studio": "node bin/design-vault.mjs studio",
-    "dev:server": "npm --prefix server run dev",
-    "dev:studio": "npm --prefix studio run dev",
-    "build": "npm --prefix server run build && npm --prefix studio run build",
-    "doctor": "node bin/design-vault.mjs doctor",
-    "test:e2e": "node scripts/test-e2e.mjs"
+    "sync": "node bin/cli.mjs sync",
+    "doctor": "node bin/cli.mjs doctor",
+    "test": "node scripts/test.mjs"
   }
 }
