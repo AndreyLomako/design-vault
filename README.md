@@ -37,8 +37,8 @@ git push
 В корне любого нового заказа (стоматология, строители, SaaS — что угодно) выполните **1 команду**:
 
 ```bash
-# Из вашего приватного Git-репозитория:
-npx --yes github:<ваш-org>/<ваш-repo> install --source "https://github.com/<ваш-org>/<ваш-repo>.git"
+# Из GitHub-репозитория:
+npx --yes github:AndreyLomako/design-vault install --source "https://github.com/AndreyLomako/design-vault.git"
 
 # Или локально с этого ПК:
 node "<путь-к-design>/bin/cli.mjs" install
