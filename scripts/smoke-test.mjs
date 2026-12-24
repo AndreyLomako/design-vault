@@ -65,8 +65,9 @@ async function mcpCall(method, params = {}, id = 1) {
     },
     body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
   });
-  assert(res.ok, `MCP ${method} HTTP failed: ${res.status} ${await res.text()}`);
-  const body = await res.json();
+  const text = await res.text();
+  assert(res.ok, `MCP ${method} HTTP failed: ${res.status} ${text}`);
+  const body = JSON.parse(text);
   if (body.error) {
     throw new Error(`MCP ${method} RPC error: ${JSON.stringify(body.error)}`);
   }
