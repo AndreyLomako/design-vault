@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: design-vault-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-design_vault}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-design_vault_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-design_vault}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-design_vault} -d ${POSTGRES_DB:-design_vault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: design-vault-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: ${PORT:-4310}
+      HOST: 0.0.0.0
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4310}
+      API_TOKEN: ${API_TOKEN:-dv_local_team_token_2026}
+      DATABASE_URL: postgres://${POSTGRES_USER:-design_vault}:${POSTGRES_PASSWORD:-design_vault_secret}@postgres:5432/${POSTGRES_DB:-design_vault}
+      VAULT_DIR: /app/data/vault
+      PROTECT_STUDIO: ${PROTECT_STUDIO:-false}
+      STUDIO_DIST_DIR: /app/studio/dist
+      SKILL_DIR: /app/skill
+    ports:
+      - "${PORT:-4310}:${PORT:-4310}"
+    volumes:
+      - ./data/vault:/app/data/vault
+
+volumes:
+  postgres_data:
