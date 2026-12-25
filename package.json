@@ -13,6 +13,7 @@
     "README.md"
   ],
   "scripts": {
+    "ingest": "node bin/cli.mjs ingest",
     "sync": "node bin/cli.mjs sync",
     "doctor": "node bin/cli.mjs doctor",
     "test": "node scripts/test.mjs"

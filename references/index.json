@@ -1,7 +1,89 @@
 {
-  "updated_at": "2026-12-24T14:08:30.585Z",
-  "project_count": 0,
-  "total_images": 0,
-  "total_size_mb": 0,
-  "projects": []
+  "updated_at": "2026-12-25T06:52:37.319Z",
+  "project_count": 3,
+  "total_images": 51,
+  "total_size_mb": 4.52,
+  "projects": [
+    {
+      "id": "acadest",
+      "image_count": 18,
+      "size_mb": 1.35,
+      "has_dna": true,
+      "dna_file": "acadest/dna.md",
+      "notes": "Люксовый редакционный и архитектурный минимализм на тёплом алебастровом фоне (`#F0EFEB`) с острыми углами (`0–2px`), тонкими 1px hairline-сетками, двухцветными смещёнными заголовками и воздушной журнальной фотографией.",
+      "images": [
+        "acadest/01-1920-main-p1.webp",
+        "acadest/01-1920-main-p2.webp",
+        "acadest/01-1920-main-p3.webp",
+        "acadest/01-1920-main-p4.webp",
+        "acadest/02-1920-catalog-p1.webp",
+        "acadest/02-1920-catalog-p2.webp",
+        "acadest/03-1920-about-us-p1.webp",
+        "acadest/03-1920-about-us-p2.webp",
+        "acadest/03-1920-about-us-p3.webp",
+        "acadest/04-1920-contacts.webp",
+        "acadest/05-1920-article-typical-p1.webp",
+        "acadest/05-1920-article-typical-p2.webp",
+        "acadest/05-1920-article-typical-p3.webp",
+        "acadest/06-1920-training-center-p1.webp",
+        "acadest/06-1920-training-center-p2.webp",
+        "acadest/07-390-main-p1.webp",
+        "acadest/07-390-main-p2.webp",
+        "acadest/08-390-404.webp"
+      ]
+    },
+    {
+      "id": "hasstings",
+      "image_count": 11,
+      "size_mb": 0.99,
+      "has_dna": true,
+      "dna_file": "hasstings/dna.md",
+      "notes": "Индустриальный B2B-инжиниринг с высоким контрастом: обсидиановый тёмный Hero (`#0B0D0E`), стальной серый фон (`#E0E0E0`), фирменные скошенные под 45° углы (chamfered corners) у карточек/кнопок/модалок и сигнальный жёлто-янтарный акцент (`#FBB601`).",
+      "images": [
+        "hasstings/01-375-glavnaya-p1.webp",
+        "hasstings/01-375-glavnaya-p2.webp",
+        "hasstings/01-375-glavnaya-p3.webp",
+        "hasstings/01-375-glavnaya-p4.webp",
+        "hasstings/01-375-glavnaya-p5.webp",
+        "hasstings/01-375-glavnaya-p6.webp",
+        "hasstings/02-hasstings-upd-kontsept-p1.webp",
+        "hasstings/02-hasstings-upd-kontsept-p2.webp",
+        "hasstings/02-hasstings-upd-kontsept-p3.webp",
+        "hasstings/03-pop-ap.webp",
+        "hasstings/04-uspeshanya-zayavka.webp"
+      ]
+    },
+    {
+      "id": "sia-dent",
+      "image_count": 22,
+      "size_mb": 2.18,
+      "has_dna": true,
+      "dna_file": "sia-dent/dna.md",
+      "notes": "Спокойный премиальный бенто-минимализм на светло-сером полотне с глубоким хвойным (`#2C3D2A`) и приглушённым оливково-шалфейным (`#818971`) акцентами, фирменными вогнутыми вырезами углов (notched cards) и чистой геометрической типографикой.",
+      "images": [
+        "sia-dent/01-glavnaya-p1.webp",
+        "sia-dent/01-glavnaya-p2.webp",
+        "sia-dent/01-glavnaya-p3.webp",
+        "sia-dent/01-glavnaya-p4.webp",
+        "sia-dent/01-glavnaya-p5.webp",
+        "sia-dent/01-glavnaya-p6.webp",
+        "sia-dent/02-uslugi-p1.webp",
+        "sia-dent/02-uslugi-p2.webp",
+        "sia-dent/03-detalka-uslugi-p1.webp",
+        "sia-dent/03-detalka-uslugi-p2.webp",
+        "sia-dent/03-detalka-uslugi-p3.webp",
+        "sia-dent/04-vrachi-p1.webp",
+        "sia-dent/04-vrachi-p2.webp",
+        "sia-dent/04-vrachi-p3.webp",
+        "sia-dent/05-tseny-p1.webp",
+        "sia-dent/05-tseny-p2.webp",
+        "sia-dent/05-tseny-p3.webp",
+        "sia-dent/06-keysy-p1.webp",
+        "sia-dent/06-keysy-p2.webp",
+        "sia-dent/07-mobile-menu.webp",
+        "sia-dent/08-glavnaya-mob-p1.webp",
+        "sia-dent/08-glavnaya-mob-p2.webp"
+      ]
+    }
+  ]
 }

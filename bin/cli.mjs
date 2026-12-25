@@ -115,6 +115,18 @@ function syncReferences(repoRoot) {
       }
     }
 
+    const dnaPath = path.join(projDir, 'dna.md');
+    const hasDna = fs.existsSync(dnaPath);
+    let dnaSummary = '';
+    if (hasDna) {
+      const dnaText = fs.readFileSync(dnaPath, 'utf-8');
+      const summaryMatch =
+        dnaText.match(/^\s*[-*]?\s*\**Summary\**\s*:\**\s*(.+)$/im) ||
+        dnaText.match(/^\s*[-*]?\s*\**Vibe\**\s*:\**\s*(.+)$/im) ||
+        dnaText.match(/^\s*[-*]?\s*\**Visual-Direction\**\s*:\**\s*(.+)$/im);
+      if (summaryMatch) dnaSummary = summaryMatch[1].trim();
+    }
+
     const projKb = images.reduce((sum, img) => sum + img.size_kb, 0);
     totalImages += images.length;
     totalKb += projKb;
@@ -123,7 +135,9 @@ function syncReferences(repoRoot) {
       id: ent.name,
       image_count: images.length,
       size_mb: Number((projKb / 1024).toFixed(2)),
-      notes,
+      has_dna: hasDna,
+      dna_file: hasDna ? toPosix(path.relative(refsDir, dnaPath)) : null,
+      notes: notes || dnaSummary,
       images: images.map((i) => i.file),
     });
   }
@@ -173,6 +187,8 @@ function cmdList(flags) {
         projects: index.projects.map((p) => ({
           id: p.id,
           image_count: p.image_count,
+          size_mb: p.size_mb,
+          has_dna: Boolean(p.has_dna),
           notes: p.notes,
           preview_image: p.images[0] ? `${refsRoot}/${p.images[0]}` : null,
         })),
@@ -202,6 +218,8 @@ function cmdShow(positional, flags) {
       {
         id: project.id,
         notes: project.notes,
+        size_mb: project.size_mb,
+        dna_file: project.dna_file ? `${refsRoot}/${project.dna_file}` : null,
         image_count: project.image_count,
         images: project.images.map((rel) => `${refsRoot}/${rel}`),
       },
@@ -209,6 +227,378 @@ function cmdShow(positional, flags) {
       2
     )
   );
+}
+
+/* ===========================
+ * ingest (Optimize & Slice Raw Mockups -> WebP + dna.md)
+ * =========================== */
+const CYRILLIC_MAP = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+function slugifyName(name) {
+  const lower = name.toLowerCase();
+  let translit = '';
+  for (const ch of lower) {
+    translit += CYRILLIC_MAP[ch] ?? ch;
+  }
+  return translit
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'screen';
+}
+
+function assertFfmpeg() {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    execFileSync('ffprobe', ['-version'], { stdio: 'ignore' });
+  } catch {
+    console.error('Error: `ffmpeg` and `ffprobe` are required for `design-vault ingest`.');
+    console.error('Install ffmpeg (e.g. `winget install Gyan.FFmpeg` on Windows or `brew install ffmpeg` on macOS) and retry.');
+    process.exit(1);
+  }
+}
+
+function probeImage(filePath) {
+  const raw = execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', filePath],
+    { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  const parsed = JSON.parse(raw);
+  const stream = parsed.streams?.[0];
+  if (!stream?.width || !stream?.height) {
+    throw new Error(`Could not read dimensions of ${filePath}`);
+  }
+  return { width: Number(stream.width), height: Number(stream.height) };
+}
+
+function classifyScreen(fileName, dims) {
+  const base = path.basename(fileName, path.extname(fileName)).toLowerCase();
+  const isMobile =
+    dims.width <= 600 ||
+    /(^|[\s_-])(моб|mob|mobile|phone|iphone)($|[\s_-])/i.test(base);
+
+  if (isMobile) {
+    if (/(menu|меню|modal|модал|popup|drawer|form|форма)/i.test(base)) {
+      return { isMobile: true, role: 'mobile-ui', priority: 100 };
+    }
+    if (/(главн|home|main|index|landing)/i.test(base)) {
+      return { isMobile: true, role: 'mobile-home', priority: 90 };
+    }
+    return { isMobile: true, role: 'mobile-inner', priority: 40 };
+  }
+
+  if (/(главн|home|main|index|landing)/i.test(base)) {
+    return { isMobile: false, role: 'home', priority: 100 };
+  }
+  if (/(услуг|service|catalog|каталог|product|товар)/i.test(base) && !/(детал|detail|single)/i.test(base)) {
+    return { isMobile: false, role: 'services', priority: 85 };
+  }
+  if (/(детал.*услуг|service.*detail|имплант|product.*detail)/i.test(base)) {
+    return { isMobile: false, role: 'service-detail', priority: 82 };
+  }
+  if (/(врач|team|doctor|команд|specialist)/i.test(base) && !/(детал|detail)/i.test(base)) {
+    return { isMobile: false, role: 'team', priority: 78 };
+  }
+  if (/(цен|price|pricing|тариф|прайс)/i.test(base)) {
+    return { isMobile: false, role: 'pricing', priority: 76 };
+  }
+  if (/(кейс|case|portfolio|проект|project)/i.test(base)) {
+    return { isMobile: false, role: 'cases', priority: 74 };
+  }
+  if (/(о клиник|о компан|about|о нас)/i.test(base)) {
+    return { isMobile: false, role: 'about', priority: 72 };
+  }
+  if (/(отзыв|review|testimonial)/i.test(base)) {
+    return { isMobile: false, role: 'reviews', priority: 68 };
+  }
+  if (/(контакт|contact)/i.test(base)) {
+    return { isMobile: false, role: 'contacts', priority: 64 };
+  }
+  if (/(детал|detail)/i.test(base)) {
+    return { isMobile: false, role: 'detail', priority: 60 };
+  }
+  return { isMobile: false, role: 'other', priority: 45 };
+}
+
+function selectSlices(scaledH, sliceH, maxSlices, overlap, keepBottom) {
+  if (scaledH <= Math.round(sliceH * 1.18)) {
+    return [{ y: 0, h: scaledH }];
+  }
+
+  const step = Math.max(200, sliceH - overlap);
+  const all = [];
+  for (let y = 0; y < scaledH; y += step) {
+    const remaining = scaledH - y;
+    if (remaining <= sliceH) {
+      const startY = Math.max(0, scaledH - sliceH);
+      const h = scaledH - startY;
+      if (all.length === 0 || startY > all[all.length - 1].y + 80) {
+        all.push({ y: startY, h });
+      }
+      break;
+    }
+    all.push({ y, h: sliceH });
+  }
+
+  if (all.length <= maxSlices) return all;
+  if (maxSlices === 1) return [all[0]];
+
+  if (!keepBottom) {
+    return all.slice(0, maxSlices);
+  }
+
+  // Always preserve first (Hero) and last (Footer/bottom), evenly sample middle
+  const picked = [all[0]];
+  const innerCount = maxSlices - 2;
+  for (let i = 1; i <= innerCount; i++) {
+    const idx = Math.round((i * (all.length - 1)) / (maxSlices - 1));
+    if (idx > 0 && idx < all.length - 1) picked.push(all[idx]);
+  }
+  picked.push(all[all.length - 1]);
+  return picked;
+}
+
+function createDnaTemplate(slug, sourceNames) {
+  return `# Design DNA — ${slug}
+
+- **Summary:** <1-2 строки: характер стиля, настроение, сетка, ключевая фишка дизайнера>
+- **Polarity:** light | dark | mixed
+- **Best-For:** <каким нишам/брендам подойдёт этот визуальный язык>
+
+## Palette
+- **Canvas (\`--bg\`):** \`#...\`
+- **Surface (\`--surface\`):** \`#...\`
+- **Surface Alt (\`--surface-alt\`):** \`#...\`
+- **Ink (\`--ink\`):** \`#...\`
+- **Ink Muted (\`--ink-muted\`):** \`#...\`
+- **Accent (\`--accent\`):** \`#...\`
+- **Border (\`--border\`):** \`#...\`
+
+## Typography
+- **Display Font:** <название из Figma или ближайший Google Font>
+- **Body Font:** <название из Figma или ближайший Google Font>
+- **Scale & Rhythm:** H1 \`...\`, H2 \`...\`, Body \`...\`, Tracking \`...\`
+
+## Layout, Surfaces & Radii
+- **Grid & Container:** <max-width, колонки, плотность>
+- **Radii:** <кнопки / карточки / бейджи>
+- **Borders & Shadows:** <1px hairlines / flat tonal cards / soft elevation>
+- **Photography & Media:** <кадрирование, скругления, соотношения сторон>
+
+## Signature Designer Moves
+1. <характерный приём из Hero>
+2. <характерный приём из карточек / таблиц / списков>
+3. <характерный приём из шапки / футера / форм>
+
+## Included Source Screens
+${sourceNames.map((n) => `- ${n}`).join('\n')}
+`;
+}
+
+function cmdIngest(positional, flags) {
+  assertFfmpeg();
+  const srcArg = positional[0];
+  if (!srcArg) {
+    console.error(
+      'Usage: design-vault ingest <source-dir> [project-slug] [--mode core|all] [--width 1280] [--slice-height 2200] [--quality 76]'
+    );
+    process.exit(1);
+  }
+
+  const srcDir = path.resolve(srcArg);
+  if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
+    console.error(`Source directory not found: ${srcDir}`);
+    process.exit(1);
+  }
+
+  const repoRoot = resolveRepoRoot(flags);
+  const slug = slugifyName(positional[1] || path.basename(srcDir));
+  const destDir = path.join(repoRoot, 'references', slug);
+
+  const mode = flags.mode === 'all' ? 'all' : 'core';
+  const maxWidth = Number(flags.width || 1280);
+  const maxMobileWidth = Number(flags['mobile-width'] || 480);
+  const sliceHeight = Number(flags['slice-height'] || 2200);
+  const overlap = Number(flags.overlap ?? 80);
+  const quality = Number(flags.quality || 76);
+  const maxDesktop = Number(flags['max-desktop'] || 6);
+  const maxMobile = Number(flags['max-mobile'] || 2);
+  const maxSlicesHome = Number(flags['max-slices-home'] || 6);
+  const maxSlicesInner = Number(flags['max-slices-inner'] || 3);
+  const maxSlicesMobile = Number(flags['max-slices-mobile'] || 2);
+  const noSlice = Boolean(flags['no-slice']);
+  const explicitFiles =
+    typeof flags.files === 'string'
+      ? new Set(flags.files.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))
+      : null;
+
+  // 1. Scan & deduplicate by lowercase stem (prefer png/webp over jpg when exact duplicate exists)
+  const extRank = { '.png': 4, '.webp': 3, '.avif': 2, '.jpeg': 1, '.jpg': 1 };
+  const rawEntries = [];
+  function scanRaw(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name.startsWith('.')) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) scanRaw(full);
+      else if (IMAGE_EXTS.has(path.extname(ent.name).toLowerCase())) {
+        rawEntries.push({ full, name: ent.name, size: fs.statSync(full).size });
+      }
+    }
+  }
+  scanRaw(srcDir);
+
+  if (rawEntries.length === 0) {
+    console.error(`No image files found in ${srcDir}`);
+    process.exit(1);
+  }
+
+  const totalSourceBytes = rawEntries.reduce((sum, f) => sum + f.size, 0);
+  const byStem = new Map();
+  for (const item of rawEntries) {
+    const ext = path.extname(item.name).toLowerCase();
+    const stem = path.basename(item.name, path.extname(item.name)).toLowerCase().trim();
+    const prev = byStem.get(stem);
+    if (!prev || (extRank[ext] || 0) > (extRank[path.extname(prev.name).toLowerCase()] || 0)) {
+      byStem.set(stem, item);
+    }
+  }
+
+  const candidates = [];
+  for (const item of byStem.values()) {
+    const dims = probeImage(item.full);
+    const meta = classifyScreen(item.name, dims);
+    candidates.push({ ...item, ...dims, ...meta });
+  }
+
+  // 2. Choose screens (explicit list, all, or curated core)
+  let chosen;
+  if (explicitFiles) {
+    chosen = candidates.filter((c) => {
+      const stem = path.basename(c.name, path.extname(c.name)).toLowerCase();
+      return explicitFiles.has(c.name.toLowerCase()) || explicitFiles.has(stem);
+    });
+  } else if (mode === 'all') {
+    chosen = [...candidates];
+  } else {
+    const desktops = candidates
+      .filter((c) => !c.isMobile)
+      .sort((a, b) => b.priority - a.priority || b.size - a.size);
+    const mobiles = candidates
+      .filter((c) => c.isMobile)
+      .sort((a, b) => b.priority - a.priority || a.height - b.height);
+
+    const pickedDesktop = [];
+    const seenRoles = new Set();
+    for (const d of desktops) {
+      if (pickedDesktop.length >= maxDesktop) break;
+      if (d.role !== 'other' && seenRoles.has(d.role)) continue;
+      seenRoles.add(d.role);
+      pickedDesktop.push(d);
+    }
+    for (const d of desktops) {
+      if (pickedDesktop.length >= maxDesktop) break;
+      if (!pickedDesktop.includes(d)) pickedDesktop.push(d);
+    }
+
+    const pickedMobile = mobiles.slice(0, maxMobile);
+    chosen = [...pickedDesktop, ...pickedMobile];
+  }
+
+  // Sort chosen semantically: home -> other desktop -> mobile
+  chosen.sort((a, b) => {
+    if (a.isMobile !== b.isMobile) return a.isMobile ? 1 : -1;
+    return b.priority - a.priority || a.name.localeCompare(b.name);
+  });
+
+  if (chosen.length === 0) {
+    console.error('No matching screens selected for ingest.');
+    process.exit(1);
+  }
+
+  // 3. Prepare destination folder (clear old images only, preserve dna.md / notes)
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const ent of fs.readdirSync(destDir, { withFileTypes: true })) {
+    if (ent.isFile() && IMAGE_EXTS.has(path.extname(ent.name).toLowerCase())) {
+      fs.unlinkSync(path.join(destDir, ent.name));
+    }
+  }
+
+  console.log(`Ingesting "${slug}" (${mode} mode): ${chosen.length} of ${rawEntries.length} source files...`);
+
+  let totalOutBytes = 0;
+  let totalOutFiles = 0;
+
+  for (let i = 0; i < chosen.length; i++) {
+    const item = chosen[i];
+    const order = String(i + 1).padStart(2, '0');
+    const cleanStem = slugifyName(path.basename(item.name, path.extname(item.name)));
+    const targetW = item.isMobile ? Math.min(item.width, maxMobileWidth) : Math.min(item.width, maxWidth);
+    const scaleRatio = targetW / item.width;
+    const scaledH = Math.round(item.height * scaleRatio);
+
+    let slices;
+    if (noSlice) {
+      const clampedH = Math.min(scaledH, 16000);
+      slices = [{ y: 0, h: clampedH }];
+    } else {
+      const limit = item.isMobile
+        ? maxSlicesMobile
+        : item.role === 'home'
+          ? maxSlicesHome
+          : maxSlicesInner;
+      const keepBottom = !item.isMobile;
+      slices = selectSlices(scaledH, sliceHeight, limit, overlap, keepBottom);
+    }
+
+    for (let s = 0; s < slices.length; s++) {
+      const sl = slices[s];
+      const origY = Math.max(0, Math.min(item.height - 1, Math.round(sl.y / scaleRatio)));
+      const origCropH = Math.max(1, Math.min(item.height - origY, Math.round(sl.h / scaleRatio)));
+
+      const suffix = slices.length > 1 ? `-p${s + 1}` : '';
+      const outName = `${order}-${cleanStem}${suffix}.webp`;
+      const outPath = path.join(destDir, outName);
+
+      const filters = [];
+      if (slices.length > 1 || origCropH < item.height) {
+        filters.push(`crop=${item.width}:${origCropH}:0:${origY}`);
+      }
+      if (targetW < item.width) {
+        filters.push(`scale=${targetW}:-2:flags=lanczos`);
+      }
+
+      const ffArgs = ['-v', 'error', '-y', '-i', item.full];
+      if (filters.length > 0) ffArgs.push('-vf', filters.join(','));
+      ffArgs.push('-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '6', outPath);
+
+      execFileSync('ffmpeg', ffArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const outSize = fs.statSync(outPath).size;
+      totalOutBytes += outSize;
+      totalOutFiles++;
+    }
+    console.log(`  [${order}] ${item.name} (${item.width}x${item.height}) -> ${slices.length} WebP slice(s)`);
+  }
+
+  const dnaPath = path.join(destDir, 'dna.md');
+  if (!fs.existsSync(dnaPath)) {
+    fs.writeFileSync(dnaPath, createDnaTemplate(slug, chosen.map((c) => c.name)), 'utf-8');
+    console.log(`  [DNA] Created template: references/${slug}/dna.md`);
+  } else {
+    console.log(`  [DNA] Preserved existing: references/${slug}/dna.md`);
+  }
+
+  const index = syncReferences(repoRoot);
+  const srcMb = (totalSourceBytes / (1024 * 1024)).toFixed(2);
+  const outMb = (totalOutBytes / (1024 * 1024)).toFixed(2);
+  const pct = totalSourceBytes > 0 ? ((1 - totalOutBytes / totalSourceBytes) * 100).toFixed(1) : '0.0';
+
+  console.log('');
+  console.log(`Done! "${slug}" optimized: ${srcMb} MB -> ${outMb} MB (-${pct}%), ${totalOutFiles} crisp WebP images.`);
+  console.log(`Vault index updated: ${index.project_count} project(s), ${index.total_images} images (${index.total_size_mb} MB total).`);
 }
 
 /* ===========================
@@ -526,9 +916,10 @@ function printHelp() {
 
 Commands:
   install [--providers antigravity,claude,codex|all] [--scope project|global] [--source <git-url|path>] [--dir <path>]
+  ingest <source-dir> [slug]  Optimize & slice raw PNG/JPG mockups into compact WebP + dna.md
   sync                        Scan references/<folders> and update references/index.json
   list                        List all designer mockup projects in references/
-  show <project-folder>       Print all image paths & notes of a mockup project
+  show <project-folder>       Print dna.md, notes & all image paths of a mockup project
   update                      Pull latest designer mockups from Git
   doctor [project-dir]        Verify library, images, and skill installation
   audit [project-dir]         Run deterministic Anti-AI-Slop & DESIGN.md check
@@ -542,6 +933,7 @@ async function main() {
 
   switch (cmd) {
     case 'install': await cmdInstall(flags); break;
+    case 'ingest': cmdIngest(rest, flags); break;
     case 'sync': cmdSync(flags); break;
     case 'list': cmdList(flags); break;
     case 'show': cmdShow(rest, flags); break;

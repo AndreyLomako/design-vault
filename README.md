@@ -8,27 +8,30 @@
 
 ## 1. Как добавлять макеты (владельцу базы)
 
-Просто копируйте папки проектов с картинками (`.webp`, `.png`, `.jpg`) прямо в `references/`:
+Не кладите тяжёлые сырые PNG на 100 МБ напрямую в Git! Вместо этого используйте встроенный пайплайн **`ingest`** (на базе `ffmpeg`, без npm-зависимостей):
 
-```text
-references/
-├── 01-editorial-minimal/
-│   ├── 01-home.webp
-│   ├── 02-services.webp
-│   ├── 03-modal.webp
-│   └── notes.txt            # опционально: 1-2 строки о вкусе/шрифтах
-├── 02-dark-architecture/
-│   └── landing.webp
-└── ...
-```
+1. Скиньте папку с сырыми макетами из Figma в локальную папку `_inbox/` (она в `.gitignore` и никогда не попадёт в Git):
+   ```text
+   _inbox/my-project/
+   ├── Главная.png
+   ├── Услуги.png
+   ├── Врачи.png
+   └── ...
+   ```
+2. Запустите авто-оптимизацию и нарезку (выбирает ядро стиля из 5–8 ключевых страниц, режет длинные полотна на читаемые для AI экраны `1280×2200 px`, пережимает в `WebP` и создаёт шаблон `dna.md`):
+   ```bash
+   npm run ingest -- _inbox/my-project my-project
+   ```
+   *(Чтобы взять абсолютно все страницы проекта без отбора ядра, добавьте `--mode all`.)*
+3. Попросите агента заполнить паспорт стиля (`references/my-project/dna.md`) по сжатым скринам (и при желании впишите туда точные названия шрифтов из Figma), затем запушьте в Git:
+   ```bash
+   npm run sync
+   git add references/
+   git commit -m "references: add my-project mockups"
+   git push
+   ```
 
-Обновите индекс и запушьте в Git:
-```bash
-npm run sync
-git add references/
-git commit -m "references: add designer mockups"
-git push
-```
+В результате проект весит **1–3 МБ вместо 90–100 МБ**, а AI-агент видит каждый экран в 100% чёткости + точный паспорт `dna.md`.
 
 ---
 

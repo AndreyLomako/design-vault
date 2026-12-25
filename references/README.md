@@ -1,26 +1,34 @@
 # Папка с макетами вашего дизайнера
 
-Просто положите сюда папки ваших проектов (по одной папке на проект — от лендинга до 30+ экранов и модалок):
+Здесь хранятся **оптимизированные проекты** (сжатые и нарезанные WebP + паспорт стиля `dna.md` — обычно **1–3 МБ на проект**):
 
 ```text
 references/
-├── 01-minimal-studio/
-│   ├── 01-home.webp
-│   ├── 02-about.webp
-│   ├── 03-modal.webp
-│   └── notes.txt          # опционально: 1-2 строки о стиле, шрифтах или что здесь особенно хорошо
-├── 02-dark-editorial/
-│   ├── landing.png
-│   └── catalog.png
+├── sia-dent/
+│   ├── dna.md                 # палитра, шрифты, сетка, радиусы, фишки дизайнера
+│   ├── 01-glavnaya-p1.webp    # Hero (1280×2200)
+│   ├── 01-glavnaya-p2.webp    # следующие секции
+│   ├── ...
+│   └── 08-mobile-menu.webp
 └── ...
 ```
 
-Поддерживаются `.webp`, `.png`, `.jpg`, `.jpeg`, `.avif`.
+## Как добавить новый проект
 
-После добавления новых папок выполните:
-```bash
-npm run sync
-git add references/
-git commit -m "references: add new designer mockups"
-git push
-```
+1. Положите папку с сырыми экспортом из Figma в `_inbox/<имя-проекта>` (папка `_inbox/` в `.gitignore`).
+2. Запустите:
+   ```bash
+   npm run ingest -- _inbox/<имя-проекта> <slug-проекта>
+   ```
+   Полезные флаги:
+   - `--mode all` — обработать все страницы (по умолчанию `core`: 6 ключевых десктоп + 2 моб).
+   - `--files "Главная.png,Цены.png"` — вручную указать конкретные файлы.
+   - `--quality 78` / `--width 1280` / `--slice-height 2200` — тонкая настройка сжатия и нарезки.
+3. Заполните `references/<slug-проекта>/dna.md` (можно поручить агенту командой `/design-vault dna <slug-проекта>`).
+4. Обновите индекс и запушьте в Git:
+   ```bash
+   npm run sync
+   git add references/
+   git commit -m "references: add <slug-проекта>"
+   git push
+   ```

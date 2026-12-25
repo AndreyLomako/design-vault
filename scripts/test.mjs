@@ -43,15 +43,22 @@ async function main() {
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(pngStub, 0);
     await fsp.writeFile(path.join(sampleProjDir, '01-home.png'), pngStub);
     await fsp.writeFile(path.join(sampleProjDir, '02-modal.webp'), pngStub);
-    await fsp.writeFile(path.join(sampleProjDir, 'notes.txt'), 'Эталон швейцарской сетки и воздуха', 'utf-8');
+    await fsp.writeFile(
+      path.join(sampleProjDir, 'dna.md'),
+      '# Design DNA\n- **Summary:** Эталон швейцарской сетки и воздуха\n',
+      'utf-8'
+    );
 
     runCli(['sync']);
     const listOut = JSON.parse(runCli(['list']));
-    assert(listOut.projects.some((p) => p.id === '__test_editorial_arch__'), 'Synced project missing in list');
+    const foundProj = listOut.projects.find((p) => p.id === '__test_editorial_arch__');
+    assert(foundProj && foundProj.has_dna === true, 'Synced project or dna.md flag missing in list');
+    assert(foundProj.notes.includes('швейцарской сетки'), 'Summary from dna.md not extracted into notes');
 
     const showOut = JSON.parse(runCli(['show', '__test_editorial_arch__']));
     assert(showOut.images.length === 2 && fs.existsSync(showOut.images[0]), 'show returned invalid image paths');
-    console.log('  [1/4] Drop folder into references/ -> sync / list / show OK');
+    assert(showOut.dna_file && fs.existsSync(showOut.dna_file), 'show did not return readable dna_file');
+    console.log('  [1/4] Drop folder into references/ -> sync / list / show (+ dna.md) OK');
 
     // 2. Install universal skill into a fresh client project (Antigravity + Claude + Codex)
     const clientProj = path.join(tmpDir, 'dentistry-order');

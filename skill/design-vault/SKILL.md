@@ -33,6 +33,7 @@ You have access to our human designer's real production Figma mockup library sto
 
 - **`doctor`** (*"проверь скилл"*, *"тест базы"*): Run `{{CLI_CMD}} doctor .`, list available mockup projects, open **1 real mockup image** with your native image-reading tool, and report 2 concrete visual details you saw to prove Vision access works.
 - **`update`** (*"обнови макеты"*): Run `{{CLI_CMD}} update` to pull newly pushed mockups from Git.
+- **`dna`** (*"заполни dna для <project>"*): Run `{{CLI_CMD}} show <project>`, visually inspect 4–6 sliced WebP screens of that project, and write/update its `dna.md` with exact palette, typography, grid, radii, and signature designer moves, then run `{{CLI_CMD}} sync`.
 - **`audit`** (*"проверь на нейростиль"*): Run `{{CLI_CMD}} audit .` and fix all P0/P1 issues until it passes.
 - **`critique`** (*"сравни с макетом"*): Compare a screenshot of the built site side-by-side against the studied Anchor mockup images from `DESIGN.md` and tighten typography, whitespace, alignment, and restraint.
 - **`init`** or **any site design/build request** (*"Сделай сайт для стоматологии"*, *"Сделай сайт для строителей"*): Follow the **4-Step Workflow** below!
@@ -48,11 +49,12 @@ You have access to our human designer's real production Figma mockup library sto
    ```
    *(If the list has many projects, scan their names, image counts, and notes; inspect 2–3 promising preview images if helpful to pick the best aesthetic fit for the client's desired tone — e.g. calm clinical trust for dentistry, solid architectural authority for construction).*
 2. Choose **1 Primary Anchor Project** (remember: ignore industry match — choose by **taste, visual harmony, and tonal fit**!).
-3. List all screens of that Anchor:
+3. List the Design DNA and all sliced screens of that Anchor:
    ```bash
    {{CLI_CMD}} show <anchor-folder>
    ```
-4. **Physically open and visually study 2–5 mockup images** of the Anchor using your native file/image-reading tool (`read_file` / `Read` / `view_image`).
+4. **Read `dna.md` first (if present)** for exact tokens, fonts, radii, grid rhythm, and signature designer moves.
+5. **Physically open and visually study 2–5 sliced mockup images** of the Anchor using your native file/image-reading tool (`read_file` / `Read` / `view_image`) — prioritize the Hero (`01-*-p1.webp`), key inner content/card slices, and mobile/modal views.
    - Study the actual pixels: Hero composition, H1-to-body size ratio, tracking/line-height, vertical section breathing room, 1px hairlines vs cards, corner radii, photo framing, color ratios (e.g. 85% neutral canvas, 12% ink, 3% accent), and how modals/forms look.
 
 ### Step 2 — Synthesize Design System & Page Plan (`DESIGN.md`)
