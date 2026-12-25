@@ -1,8 +1,12 @@
 {
   "name": "design-vault",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
-  "description": "Zero-dependency Git-based designer mockup library & universal AI skill (Antigravity, Claude Code, Codex)",
+  "description": "Zero-dependency GitHub designer mockup library & portable AI skill (Antigravity, Claude Code, Codex)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AndreyLomako/design-vault.git"
+  },
   "bin": {
     "design-vault": "./bin/cli.mjs"
   },
