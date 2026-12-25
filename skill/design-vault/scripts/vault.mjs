@@ -122,6 +122,49 @@ function collectImages(dir, baseDir, out = []) {
   return out;
 }
 
+function isPlaceholderValue(raw) {
+  const v = (raw || '').trim();
+  if (!v) return true;
+  if (/^<[^<>]+>$/.test(v)) return true;
+  if (/^(light|dark|mixed)\s*\|/i.test(v)) return true;
+  if (/^(airy|balanced|dense)\s*\|/i.test(v)) return true;
+  return false;
+}
+
+function extractDnaField(dnaText, names) {
+  for (const name of names) {
+    const re = new RegExp(`^\\s*[-*]?\\s*\\**${name}\\**\\s*:\\**\\s*(.+)$`, 'im');
+    const m = dnaText.match(re);
+    if (m) {
+      const val = m[1].trim();
+      return isPlaceholderValue(val) ? '' : val;
+    }
+  }
+  return '';
+}
+
+function extractDnaMeta(dnaText) {
+  const summary = extractDnaField(dnaText, ['Summary', 'Vibe', 'Visual-Direction']);
+  const polarityRaw = extractDnaField(dnaText, ['Polarity']);
+  const polarityMatch = polarityRaw.toLowerCase().match(/\b(light|dark|mixed)\b/);
+  const polarity = polarityMatch ? polarityMatch[1] : '';
+  const archetype = extractDnaField(dnaText, ['Archetype', 'Style']).replace(/`/g, '').trim();
+  const geometry = extractDnaField(dnaText, ['Geometry']).replace(/`/g, '').trim();
+  const densityRaw = extractDnaField(dnaText, ['Density']);
+  const densityMatch = densityRaw.toLowerCase().match(/\b(airy|balanced|dense)\b/);
+  const density = densityMatch ? densityMatch[1] : densityRaw.replace(/`/g, '').trim();
+  const tagsRaw = extractDnaField(dnaText, ['Tags']);
+  const tags = tagsRaw
+    ? tagsRaw
+        .split(/[,;|]/)
+        .map((t) => t.replace(/`/g, '').trim().toLowerCase())
+        .filter((t) => t && !isPlaceholderValue(t))
+    : [];
+  const bestFor = extractDnaField(dnaText, ['Best-For', 'Best For']);
+
+  return { summary, polarity, archetype, geometry, density, tags, best_for: bestFor };
+}
+
 function buildLocalIndex(refsDir) {
   if (!fs.existsSync(refsDir)) {
     return { project_count: 0, total_images: 0, total_size_mb: 0, projects: [] };
@@ -149,12 +192,9 @@ function buildLocalIndex(refsDir) {
 
     const dnaPath = path.join(projDir, 'dna.md');
     const hasDna = fs.existsSync(dnaPath);
-    if (!notes && hasDna) {
-      const dnaText = fs.readFileSync(dnaPath, 'utf-8');
-      const m =
-        dnaText.match(/^\s*[-*]?\s*\**Summary\**\s*:\**\s*(.+)$/im) ||
-        dnaText.match(/^\s*[-*]?\s*\**Vibe\**\s*:\**\s*(.+)$/im);
-      if (m) notes = m[1].trim();
+    let dnaMeta = { summary: '', polarity: '', archetype: '', geometry: '', density: '', tags: [], best_for: '' };
+    if (hasDna) {
+      dnaMeta = extractDnaMeta(fs.readFileSync(dnaPath, 'utf-8'));
     }
 
     const projKb = images.reduce((s, i) => s + i.size_kb, 0);
@@ -167,7 +207,13 @@ function buildLocalIndex(refsDir) {
       size_mb: Number((projKb / 1024).toFixed(2)),
       has_dna: hasDna,
       dna_file: hasDna ? toPosix(path.relative(refsDir, dnaPath)) : null,
-      notes,
+      polarity: dnaMeta.polarity,
+      archetype: dnaMeta.archetype,
+      geometry: dnaMeta.geometry,
+      density: dnaMeta.density,
+      tags: dnaMeta.tags,
+      best_for: dnaMeta.best_for,
+      notes: notes || dnaMeta.summary,
       images: images.map((i) => i.file),
     });
   }
@@ -324,34 +370,209 @@ async function ensureProjectFiles(vault, project) {
 }
 
 /* ===========================
- * Commands: list / show / update / doctor / audit
+ * Commands: list / preview / show / update / doctor / audit
  * =========================== */
+function splitCsv(val) {
+  if (typeof val !== 'string') return [];
+  return val
+    .split(/[,;|]/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function interleaveByArchetype(items) {
+  const buckets = new Map();
+  for (const item of items) {
+    const key = item.archetype || item.polarity || 'other';
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(item);
+  }
+  const queues = [...buckets.values()];
+  const out = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const q of queues) {
+      if (q.length > 0) {
+        out.push(q.shift());
+        added = true;
+      }
+    }
+  }
+  return out;
+}
+
+function projectSearchBlob(p) {
+  return [
+    p.id,
+    p.polarity,
+    p.archetype,
+    p.geometry,
+    p.density,
+    ...(Array.isArray(p.tags) ? p.tags : []),
+    p.best_for,
+    p.notes,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+function formatListEntry(p, vault, refsRoot) {
+  const desktopFirst = p.images.find((img) => !isMobileImage(img)) || p.images[0] || null;
+  return {
+    id: p.id,
+    polarity: p.polarity || '',
+    archetype: p.archetype || '',
+    geometry: p.geometry || '',
+    density: p.density || '',
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    best_for: p.best_for || '',
+    notes: p.notes || '',
+    image_count: p.image_count,
+    size_mb: p.size_mb,
+    has_dna: Boolean(p.has_dna),
+    preview_image: desktopFirst
+      ? vault.mode === 'github-raw'
+        ? `${vault.rawBase}/${desktopFirst}`
+        : `${refsRoot}/${desktopFirst}`
+      : null,
+  };
+}
+
 async function cmdList(flags) {
   const vault = await resolveVault(flags, { forceSync: Boolean(flags.refresh) });
   const refsRoot = toPosix(vault.refsDir);
+
+  const excludeSet = new Set(splitCsv(flags.exclude));
+  const polarityFilter = new Set(splitCsv(flags.polarity));
+  const archetypeFilter = typeof flags.archetype === 'string' ? flags.archetype.trim().toLowerCase() : '';
+  const tagFilters = splitCsv(flags.tag);
+  const queryTerms =
+    typeof flags.query === 'string'
+      ? flags.query
+          .toLowerCase()
+          .split(/[\s,;|]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+
+  let matched = vault.index.projects.filter((p) => {
+    if (excludeSet.has(p.id.toLowerCase())) return false;
+    if (polarityFilter.size > 0 && !polarityFilter.has((p.polarity || '').toLowerCase())) return false;
+    if (archetypeFilter && !(p.archetype || '').toLowerCase().includes(archetypeFilter)) return false;
+    if (tagFilters.length > 0) {
+      const blob = projectSearchBlob(p);
+      if (!tagFilters.some((t) => blob.includes(t))) return false;
+    }
+    return true;
+  });
+
+  if (queryTerms.length > 0) {
+    matched = matched
+      .map((p) => {
+        const blob = projectSearchBlob(p);
+        const score = queryTerms.reduce((acc, term) => acc + (blob.includes(term) ? 1 : 0), 0);
+        return { p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.p);
+  } else if (flags.shuffle) {
+    matched = shuffleInPlace([...matched]);
+  } else {
+    matched = interleaveByArchetype(matched);
+  }
+
+  const formatted = matched.map((p) => formatListEntry(p, vault, refsRoot));
+  const archetypeGroups = {};
+  for (const item of formatted) {
+    const key = item.archetype || item.polarity || 'other';
+    if (!archetypeGroups[key]) archetypeGroups[key] = [];
+    archetypeGroups[key].push(item.id);
+  }
 
   console.log(
     JSON.stringify(
       {
         source: vault.source,
         transport: vault.mode,
-        project_count: vault.index.project_count,
+        total_in_vault: vault.index.project_count,
+        project_count: formatted.length,
         total_images: vault.index.total_images,
-        projects: vault.index.projects.map((p) => {
-          const desktopFirst = p.images.find((img) => !isMobileImage(img)) || p.images[0] || null;
-          return {
-            id: p.id,
-            image_count: p.image_count,
-            size_mb: p.size_mb,
-            has_dna: Boolean(p.has_dna),
-            notes: p.notes,
-            preview_image: desktopFirst
-              ? vault.mode === 'github-raw'
-                ? `${vault.rawBase}/${desktopFirst}`
-                : `${refsRoot}/${desktopFirst}`
-              : null,
-          };
-        }),
+        order: queryTerms.length > 0 ? 'relevance' : flags.shuffle ? 'shuffled' : 'interleaved-by-archetype',
+        archetype_groups: archetypeGroups,
+        projects: formatted,
+      },
+      null,
+      2
+    )
+  );
+}
+
+async function cmdPreview(positional, flags) {
+  const requestedIds = positional
+    .flatMap((arg) => arg.split(','))
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (requestedIds.length === 0) {
+    console.error('Usage: vault.mjs preview <project1> [project2] [project3]');
+    process.exit(1);
+  }
+
+  const vault = await resolveVault(flags, { forceSync: Boolean(flags.refresh) });
+  const refsRoot = toPosix(vault.refsDir);
+  const candidates = [];
+  const missing = [];
+
+  for (const id of requestedIds) {
+    const project = vault.index.projects.find((p) => p.id.toLowerCase() === id.toLowerCase());
+    if (!project) {
+      missing.push(id);
+      continue;
+    }
+    const desktopFirst = project.images.find((img) => !isMobileImage(img)) || project.images[0] || null;
+    let localPreview = null;
+    if (desktopFirst) {
+      const dest = path.join(vault.refsDir, desktopFirst);
+      if (vault.mode === 'github-raw' && (!fs.existsSync(dest) || fs.statSync(dest).size < 10)) {
+        await fetchToFile(`${vault.rawBase}/${desktopFirst}`, dest);
+      }
+      localPreview = `${refsRoot}/${desktopFirst}`;
+    }
+    candidates.push({
+      id: project.id,
+      polarity: project.polarity || '',
+      archetype: project.archetype || '',
+      geometry: project.geometry || '',
+      density: project.density || '',
+      tags: Array.isArray(project.tags) ? project.tags : [],
+      best_for: project.best_for || '',
+      notes: project.notes || '',
+      preview_image: localPreview,
+    });
+  }
+
+  if (candidates.length === 0) {
+    console.error(`None of the requested projects were found (${requestedIds.join(', ')}). Run \`list\` first.`);
+    process.exit(1);
+  }
+
+  console.log(
+    JSON.stringify(
+      {
+        source: vault.source,
+        transport: vault.mode,
+        missing,
+        candidates,
       },
       null,
       2
@@ -652,7 +873,10 @@ function printHelp() {
   console.log(`design-vault runtime — GitHub-synced mockup library helper
 
 Commands:
-  list                  Sync from GitHub & list available designer mockup projects
+  list [options]        Sync from GitHub & list projects with style tags
+                        Options: --shuffle, --polarity light|dark|mixed, --archetype <str>,
+                                 --tag <csv>, --query "<keywords>", --exclude <id1,id2>
+  preview <id1> [id2..] Fetch local Hero preview paths for 1–3 shortlisted candidates
   show <project>        Sync project from GitHub & print dna.md + desktop/mobile image paths
   update                Force-pull latest designer mockups from GitHub
   doctor [project-dir]  Verify GitHub sync, cached mockup readability & skill installation
@@ -672,6 +896,9 @@ async function main() {
   switch (cmd) {
     case 'list':
       await cmdList(flags);
+      break;
+    case 'preview':
+      await cmdPreview(rest, flags);
       break;
     case 'show':
       await cmdShow(rest, flags);

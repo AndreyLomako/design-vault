@@ -81,12 +81,65 @@ function collectImages(dir, baseDir, out = []) {
   return out;
 }
 
+function isPlaceholderValue(raw) {
+  const v = (raw || '').trim();
+  if (!v) return true;
+  if (/^<[^<>]+>$/.test(v)) return true;
+  if (/^(light|dark|mixed)\s*\|/i.test(v)) return true;
+  if (/^(airy|balanced|dense)\s*\|/i.test(v)) return true;
+  return false;
+}
+
+function extractDnaField(dnaText, names) {
+  for (const name of names) {
+    const re = new RegExp(`^\\s*[-*]?\\s*\\**${name}\\**\\s*:\\**\\s*(.+)$`, 'im');
+    const m = dnaText.match(re);
+    if (m) {
+      const val = m[1].trim();
+      return isPlaceholderValue(val) ? '' : val;
+    }
+  }
+  return '';
+}
+
+function extractDnaMeta(dnaText) {
+  const summary = extractDnaField(dnaText, ['Summary', 'Vibe', 'Visual-Direction']);
+  const polarityRaw = extractDnaField(dnaText, ['Polarity']);
+  const polarityMatch = polarityRaw.toLowerCase().match(/\b(light|dark|mixed)\b/);
+  const polarity = polarityMatch ? polarityMatch[1] : '';
+  const archetype = extractDnaField(dnaText, ['Archetype', 'Style']).replace(/`/g, '').trim();
+  const geometry = extractDnaField(dnaText, ['Geometry']).replace(/`/g, '').trim();
+  const densityRaw = extractDnaField(dnaText, ['Density']);
+  const densityMatch = densityRaw.toLowerCase().match(/\b(airy|balanced|dense)\b/);
+  const density = densityMatch ? densityMatch[1] : densityRaw.replace(/`/g, '').trim();
+  const tagsRaw = extractDnaField(dnaText, ['Tags']);
+  const tags = tagsRaw
+    ? tagsRaw
+        .split(/[,;|]/)
+        .map((t) => t.replace(/`/g, '').trim().toLowerCase())
+        .filter((t) => t && !isPlaceholderValue(t))
+    : [];
+  const bestFor = extractDnaField(dnaText, ['Best-For', 'Best For']);
+
+  const missing_fields = [];
+  if (!summary) missing_fields.push('Summary');
+  if (!polarity) missing_fields.push('Polarity');
+  if (!archetype) missing_fields.push('Archetype');
+  if (!geometry) missing_fields.push('Geometry');
+  if (!density) missing_fields.push('Density');
+  if (tags.length === 0) missing_fields.push('Tags');
+  if (!bestFor) missing_fields.push('Best-For');
+
+  return { summary, polarity, archetype, geometry, density, tags, best_for: bestFor, missing_fields };
+}
+
 function syncReferences(repoRoot) {
   const refsDir = path.join(repoRoot, 'references');
   fs.mkdirSync(refsDir, { recursive: true });
 
   const entries = fs.readdirSync(refsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   const projects = [];
+  const warnings = [];
   let totalImages = 0;
   let totalKb = 0;
 
@@ -107,14 +160,29 @@ function syncReferences(repoRoot) {
 
     const dnaPath = path.join(projDir, 'dna.md');
     const hasDna = fs.existsSync(dnaPath);
-    let dnaSummary = '';
+    let dnaMeta = {
+      summary: '',
+      polarity: '',
+      archetype: '',
+      geometry: '',
+      density: '',
+      tags: [],
+      best_for: '',
+      missing_fields: [],
+    };
     if (hasDna) {
-      const dnaText = fs.readFileSync(dnaPath, 'utf-8');
-      const summaryMatch =
-        dnaText.match(/^\s*[-*]?\s*\**Summary\**\s*:\**\s*(.+)$/im) ||
-        dnaText.match(/^\s*[-*]?\s*\**Vibe\**\s*:\**\s*(.+)$/im) ||
-        dnaText.match(/^\s*[-*]?\s*\**Visual-Direction\**\s*:\**\s*(.+)$/im);
-      if (summaryMatch) dnaSummary = summaryMatch[1].trim();
+      dnaMeta = extractDnaMeta(fs.readFileSync(dnaPath, 'utf-8'));
+      if (dnaMeta.missing_fields.length > 0) {
+        warnings.push({
+          id: ent.name,
+          reason: `unfilled dna.md fields (${dnaMeta.missing_fields.join(', ')})`,
+        });
+      }
+    } else {
+      warnings.push({
+        id: ent.name,
+        reason: 'missing dna.md',
+      });
     }
 
     const projKb = images.reduce((sum, img) => sum + img.size_kb, 0);
@@ -127,7 +195,13 @@ function syncReferences(repoRoot) {
       size_mb: Number((projKb / 1024).toFixed(2)),
       has_dna: hasDna,
       dna_file: hasDna ? toPosix(path.relative(refsDir, dnaPath)) : null,
-      notes: notes || dnaSummary,
+      polarity: dnaMeta.polarity,
+      archetype: dnaMeta.archetype,
+      geometry: dnaMeta.geometry,
+      density: dnaMeta.density,
+      tags: dnaMeta.tags,
+      best_for: dnaMeta.best_for,
+      notes: notes || dnaMeta.summary,
       images: images.map((i) => i.file),
     });
   }
@@ -141,7 +215,7 @@ function syncReferences(repoRoot) {
   };
 
   fs.writeFileSync(path.join(refsDir, 'index.json'), JSON.stringify(index, null, 2) + '\n', 'utf-8');
-  return index;
+  return { index, warnings };
 }
 
 /* ===========================
@@ -149,10 +223,13 @@ function syncReferences(repoRoot) {
  * =========================== */
 function cmdSync(flags) {
   const repoRoot = resolveOwnerRepoRoot(flags);
-  const index = syncReferences(repoRoot);
+  const { index, warnings } = syncReferences(repoRoot);
   console.log(
     `Synced references/index.json -> ${index.project_count} projects, ${index.total_images} images (${index.total_size_mb} MB)`
   );
+  for (const w of warnings) {
+    console.warn(`  [WARN] "${w.id}": ${w.reason} — run \`/design-vault dna ${w.id}\` and re-run \`npm run sync\`.`);
+  }
 }
 
 /* ===========================
@@ -293,6 +370,10 @@ function createDnaTemplate(slug, sourceNames) {
 
 - **Summary:** <1-2 строки: характер стиля, настроение, сетка, ключевая фишка дизайнера>
 - **Polarity:** light | dark | mixed
+- **Archetype:** <например: editorial-minimal | soft-bento | industrial-tech | swiss-grid | brutalist | corporate-clean>
+- **Geometry:** <например: sharp-0-2px | chamfer-45 | notched-bento | soft-rounded>
+- **Density:** airy | balanced | dense
+- **Tags:** <5-8 коротких тегов через запятую: стиль, настроение, акцент, композиция>
 - **Best-For:** <каким нишам/брендам подойдёт этот визуальный язык>
 
 ## Palette
@@ -522,7 +603,7 @@ function cmdIngest(positional, flags) {
     console.log(`  [DNA] Preserved existing: references/${slug}/dna.md`);
   }
 
-  const index = syncReferences(repoRoot);
+  const { index } = syncReferences(repoRoot);
   const srcMb = (totalSourceBytes / (1024 * 1024)).toFixed(2);
   const outMb = (totalOutBytes / (1024 * 1024)).toFixed(2);
   const pct = totalSourceBytes > 0 ? ((1 - totalOutBytes / totalSourceBytes) * 100).toFixed(1) : '0.0';
@@ -530,6 +611,7 @@ function cmdIngest(positional, flags) {
   console.log('');
   console.log(`Done! "${slug}" optimized: ${srcMb} MB -> ${outMb} MB (-${pct}%), ${totalOutFiles} crisp WebP images.`);
   console.log(`Vault index updated: ${index.project_count} project(s), ${index.total_images} images (${index.total_size_mb} MB total).`);
+  console.log(`Next step: run \`/design-vault dna ${slug}\` to fill style tags & DNA, then \`npm run sync\`.`);
 }
 
 /* ===========================
@@ -634,7 +716,8 @@ Commands:
   install [--providers antigravity,claude,codex|all] [--scope project|global] [--source <git-url>] [--dir <path>]
   ingest <source-dir> [slug]  Optimize & slice raw PNG/JPG mockups into compact WebP + dna.md
   sync                        Scan local references/<folders> and update references/index.json
-  list                        Sync from GitHub & list all designer mockup projects
+  list                        Sync from GitHub & list designer projects with structured style tags
+  preview <id1> [id2] [id3]   Return local Hero preview paths for 1–3 shortlisted candidates
   show <project-folder>       Sync from GitHub & print dna.md + desktop/mobile image paths
   update                      Force-pull latest designer mockups from GitHub
   doctor [project-dir]        Verify GitHub sync, mockup readability & skill installation
@@ -659,6 +742,7 @@ async function main() {
       cmdSync(flags);
       break;
     case 'list':
+    case 'preview':
     case 'show':
     case 'update':
     case 'doctor':

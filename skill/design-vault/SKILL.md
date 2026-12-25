@@ -28,30 +28,39 @@ Mockups are pulled directly from GitHub (`https://github.com/AndreyLomako/design
 - **`update`** (*"обнови макеты"*): Run `node "<skill-dir>/scripts/vault.mjs" update` to force-pull the latest mockups from GitHub.
 - **`critique`** (*"сравни с макетом"*): Render the current site (desktop ~1440px + mobile ~390px), open the Anchor's slices (`/* design-vault: <anchor> */` in CSS), run the **5-Axis Visual Critique** below, and fix any drift.
 - **`audit`** (*"тех-линтер"*): Optional quick CSS/HTML sanity check via `node "<skill-dir>/scripts/vault.mjs" audit .` (catches slop gradients, mixed radii, placeholders, stray shadows — never replaces visual critique).
-- **`dna <project>`** (*"заполни dna"*): For vault maintainers — inspect 4–6 slices of `<project>`, fill `references/<project>/dna.md` (including `Motion & Interactions`), and run `npm run sync`.
+- **`dna <project>`** (*"заполни dna"*): For vault maintainers — inspect 4–6 slices of `<project>`, fill `references/<project>/dna.md` (including `Polarity`, `Archetype`, `Geometry`, `Density`, `Tags`, `Best-For`, and `Motion & Interactions`), and run `npm run sync`.
 - **`init`** or **any design/build request** (*"Сделай сайт для..."*): Follow the **3-Step Workflow** below.
 
 ---
 
 ## The 3-Step Workflow
 
-### Step 1 — Sync from GitHub, Pick 1 Anchor & Study Real Pixels
-1. List available designer projects from GitHub:
+### Step 1 — Sync from GitHub, Triage Candidates & Study Real Pixels
+1. **Scan the entire vault (never blindly pick the first item):**
    ```bash
-   node "<skill-dir>/scripts/vault.mjs" list
+   node "<skill-dir>/scripts/vault.mjs" list --shuffle
    ```
-2. Choose **1 Primary Anchor** by taste, tone, and polarity (ignore industry match).
-3. Fetch the Anchor's passport and grouped screen paths:
+   *(Optional filters: `--polarity light|dark|mixed`, `--archetype <str>`, `--query "<keywords>"`, `--exclude <used-id>`.)*
+   Inspect **all** returned projects using `archetype_groups`, `polarity`, `archetype`, `geometry`, `density`, `tags`, `best_for`, and `notes`.
+2. **Shortlist 2–3 diverse candidates & visually compare their Heroes:**
+   - If the user **explicitly named** a project (e.g. `hasstings`, `sia-dent`), skip triage and go directly to Step 1.4 with that Anchor.
+   - Otherwise pick **up to 3 distinct candidates** across the full list (prefer different `archetype` / `geometry` directions when the prompt is broad) and fetch their local Hero previews:
+     ```bash
+     node "<skill-dir>/scripts/vault.mjs" preview <id1> <id2> <id3>
+     ```
+   - Open every shortlisted candidate's `preview_image` with your native image-reading tool (`read_file` / `Read` / `view_image`) so selection is based on real pixels, not text alone.
+3. **Lock 1 Anchor — or ask the user when the brief is vague:**
+   - **Clear brief** (niche + visual tone/polarity/geometry cues): pick the **1 strongest Primary Anchor** from the shortlist and briefly note in 1 line why it beat the other candidates.
+   - **Vague/open brief** (e.g. *"сделай современный лендинг"* with no stylistic cues) **OR `/design-vault init`**: do **not** guess blindly or create `DESIGN.md`. Present the **2–3 shortlisted candidates** concisely in chat (project id, archetype/polarity, visual vibe + short palette/moves/sections plan for your top pick) and wait for the user to choose or approve before coding.
+4. **Study the Locked Anchor's full passport & pixels:**
    ```bash
    node "<skill-dir>/scripts/vault.mjs" show <anchor>
    ```
-4. Read `dna_file` first for exact palette ratios, typography scale, surface/radius grammar, signature moves, and **Motion & Interactions**.
-5. **Physically open and study real mockup images** with your native image-reading tool (`read_file` / `Read` / `view_image`):
-   - **Mandatory Hero & Header:** `desktop_images[0]` (study exact framing, nav levels, heading scale, CTA weight, whitespace).
-   - **2–3 inner desktop slices** from `desktop_images` (cards, grids, lists, forms/modals, footer).
-   - **Mandatory Mobile:** **1–2 slices** from `mobile_images` (header/menu behavior, vertical density, typography scaling).
-
-*(If the user invoked `/design-vault init` or asked for a plan first: reply concisely **in chat** with chosen Anchor, palette adaptation, 2–3 signature moves to keep, and section list — do **not** create `DESIGN.md` — and wait for approval.)*
+   - Read `dna_file` first for exact palette ratios, typography scale, surface/radius grammar, signature moves, and **Motion & Interactions**.
+   - **Physically open and study real mockup images** (`read_file` / `Read` / `view_image`):
+     - **Mandatory Hero & Header:** `desktop_images[0]` (if not already opened in Step 1.2 — study exact framing, nav levels, heading scale, CTA weight, whitespace).
+     - **2–3 inner desktop slices** from `desktop_images` (cards, grids, lists, forms/modals, footer).
+     - **Mandatory Mobile:** **1–2 slices** from `mobile_images` (header/menu behavior, vertical density, typography scaling).
 
 ### Step 2 — Build Directly on Locked Visual Grammar
 1. Define tokens directly in the project's `:root` CSS with a 1-line Anchor marker:
